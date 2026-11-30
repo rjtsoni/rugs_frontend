@@ -15,6 +15,7 @@ export default function ProductCard({
   const displayImage = size?.images?.[0] || p.image || p.images?.[0];
   const [imageFailed, setImageFailed] = useState(false);
   useEffect(() => setImageFailed(false), [p.id, displayImage]);
+  console.log("p")
   const priceProduct = size ? { price: size.price ?? p.price, discountPercentage: size.discountPercentage ?? p.discountPercentage } : p;
   const discount = discountPercent(priceProduct);
   const salePrice = discountedPrice(priceProduct);
