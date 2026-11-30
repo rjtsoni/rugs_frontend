@@ -38,7 +38,7 @@ function getPageMetadata(pathname, storefront = null) {
   return fixed[parts[0]] || { title: `Page Not Found | ${brand}`, description: baseDescription, noindex: true };
 }
 
-export function seoMiddleware(getApiBase = () => 'https://rug-backend.onrender.com') {
+export function seoMiddleware(getApiBase = () => 'https://api.tanurugs.com') {
   let storefrontCache;
   let storefrontCacheTime = 0;
   return async (req, res, next) => {

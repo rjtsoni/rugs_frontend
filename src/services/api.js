@@ -1,18 +1,41 @@
-const renderApiBase = 'https://rug-backend.onrender.com';
+const renderApiBase = 'https://api.tanurugs.com';
 const storefrontBase = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? '' : renderApiBase);
 const customerBase = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:4000' : renderApiBase);
+const storefrontCache = new Map();
+
+async function getCachedJson(key, url, ttl = 12000, signal) {
+  if (signal?.aborted) throw new DOMException('The request was aborted.', 'AbortError');
+  const cached = storefrontCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.data;
+  const response = await fetch(url, { cache: 'default', signal });
+  if (!response.ok) throw new Error('Could not load data from the storefront API.');
+  const data = await response.json();
+  if (!signal?.aborted) storefrontCache.set(key, { data, expiresAt: Date.now() + ttl });
+  return data;
+}
 
 export async function getStorefront() {
-  const response = await fetch(`${storefrontBase}/api/storefront`, { cache: 'no-store' });
-  if (!response.ok) throw new Error('Could not load the storefront from the API.');
-  return response.json();
+  return getCachedJson('storefront', `${storefrontBase}/api/storefront`, 15000);
 }
 
 export async function getStorefrontProducts({ page = 1, limit = 9, keyword = '', category = 'All rugs', signal } = {}) {
   const params = new URLSearchParams({ page: String(page), limit: String(limit), keyword, category });
-  const response = await fetch(`${storefrontBase}/api/storefront/products?${params}`, { cache: 'no-store', signal });
-  if (!response.ok) throw new Error('Could not load the requested products.');
-  return response.json();
+  const url = `${storefrontBase}/api/storefront/products?${params}`;
+  return getCachedJson(`products:${params}`, url, 12000, signal);
+}
+
+export async function getStorefrontProduct(productIdOrSlug, { signal } = {}) {
+  const url = `${storefrontBase}/api/storefront/product/${encodeURIComponent(productIdOrSlug)}`;
+  return getCachedJson(`product:${productIdOrSlug}`, url, 15000, signal);
+}
+
+export async function warmStorefrontApi() {
+  try {
+    const response = await fetch(`${customerBase}/api/health`, { cache: 'no-store' });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 export async function subscribeNewsletter(email) {

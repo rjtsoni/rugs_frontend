@@ -119,6 +119,44 @@ h4 {
   line-height: 1.6 !important;
 }
 
+/* Keep storefront typography scale overrides scoped to the shopping cart. */
+.cart-page .cart-page-title h1 {
+  font-size: clamp(32px, 3vw, 44px) !important;
+  line-height: 1.12 !important;
+  letter-spacing: -.035em;
+}
+
+.cart-page .cart-item-heading h2 {
+  font-size: clamp(17px, 1.45vw, 21px) !important;
+  line-height: 1.35 !important;
+  letter-spacing: 0;
+}
+
+.cart-page .cart-summary>h2 {
+  font-size: clamp(21px, 1.8vw, 27px) !important;
+  line-height: 1.2 !important;
+  letter-spacing: -.02em;
+}
+
+.cart-page .cart-item-heading p {
+  font-size: 12px !important;
+  line-height: 1.45 !important;
+}
+
+.cart-page .cart-item-heading small {
+  font-size: 11px !important;
+}
+
+@media (max-width: 700px) {
+  .cart-page .cart-page-title h1 {
+    font-size: 30px !important;
+  }
+
+  .cart-page .cart-item-heading h2 {
+    font-size: 16px !important;
+  }
+}
+
 .product-grid .product-details,
 .collection-tab-bottom,
 .subcategory-card-copy,
