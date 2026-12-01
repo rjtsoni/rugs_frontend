@@ -25,8 +25,11 @@ export async function getStorefrontProducts({ page = 1, limit = 9, keyword = '',
 }
 
 export async function getStorefrontProduct(productIdOrSlug, { signal } = {}) {
-  const url = `${storefrontBase}/api/storefront/product/${encodeURIComponent(productIdOrSlug)}`;
-  return getCachedJson(`product:${productIdOrSlug}`, url, 15000, signal);
+  const routeValue = String(productIdOrSlug || '');
+  const objectIdPrefix = routeValue.match(/^([a-f\d]{24})-/i)?.[1];
+  const lookup = objectIdPrefix || routeValue.replace(/^\d+-/, '');
+  const url = `${storefrontBase}/api/storefront/product/${encodeURIComponent(lookup)}`;
+  return getCachedJson(`product:${lookup}`, url, 15000, signal);
 }
 
 export async function warmStorefrontApi() {

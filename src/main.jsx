@@ -22,6 +22,7 @@ import { CollectionPage, ProductPage, ProductReviewsPage, ContentPage, ContactPa
 import CustomerAuthModal from './components/CustomerAuthModal';
 import CustomerProfileForm from './components/CustomerProfileForm';
 import { customerApi, getStorefront, getStorefrontProduct, getStorefrontProducts, subscribeNewsletter } from './services/api';
+import { collectionPath, slugifyRouteSegment } from './routing';
 import './presentation.css';
 import './mobile.css';
 import './typography.css';
@@ -320,7 +321,7 @@ function App() {
   const collection = (value = 'All rugs') => {
     setQuery('');
     setPanel(null);
-    navigate('/collections/' + encodeURIComponent(value));
+    navigate(collectionPath(value, storeCategories));
   };
   const routeUrl = new URL(route, window.location.origin);
   const isCheckout = routeUrl.pathname === '/checkout';
@@ -331,9 +332,10 @@ function App() {
   const isContact = routeUrl.pathname === '/contact';
   const isContentPage = routeUrl.pathname.startsWith('/pages/');
   const currentContentPage = storePages.find(page => page.key === decodeURIComponent(routeUrl.pathname.split('/')[2] || ''));
-  const category = isCollection ? decodeURIComponent(routeUrl.pathname.split('/')[2] || 'All rugs') : 'All rugs';
+  const categorySegment = isCollection ? decodeURIComponent(routeUrl.pathname.split('/')[2] || 'all-rugs') : 'all-rugs';
+  const routeCategory = isCollection ? storeCategories.find(item => item.slug?.toLowerCase() === categorySegment.toLowerCase() || slugifyRouteSegment(item.name) === categorySegment.toLowerCase() || item.name?.toLowerCase() === categorySegment.toLowerCase()) : null;
+  const category = routeCategory?.name || categorySegment.replace(/-/g, ' ');
   const productFilterCategory = category.toLowerCase().replace(/[^a-z0-9]/g, '') === 'rugsrunner' ? 'All rugs' : category;
-  const routeCategory = storeCategories.find(item => item.name === category);
   const routeCategoryId = routeCategory?._id;
   const routeSubcategories = routeCategoryId ? storeCategories.filter(item => String(typeof item.parentCategory === 'object' ? item.parentCategory?._id : item.parentCategory) === String(routeCategoryId)) : [];
   const page = Math.max(1, Number.parseInt(routeUrl.searchParams.get('page'), 10) || 1);
@@ -422,29 +424,63 @@ function App() {
             ? `${currentContentPage.title || currentContentPage.key} | ${pageBrand}`
             : isContact ? `Contact Us | ${pageBrand}`
               : isCart ? `Shopping Bag | ${pageBrand}`
-                : isCheckout ? `Checkout | ${pageBrand}`
-                  : `${pageBrand} — Rugs for the way you live`;
-    const pageDescription = isProduct && detailProduct?.description
-      ? detailProduct.description
+              : isCheckout ? `Checkout | ${pageBrand}`
+                  : `${homeContent.heroTitle || pageBrand} — Rugs for the way you live`;
+    const pageDescription = isProduct && (detailProduct?.seoDescription || detailProduct?.description)
+      ? detailProduct.seoDescription || detailProduct.description
       : isCollection
         ? routeCategory?.description || `Explore ${category} rugs at ${pageBrand}. Discover considered designs and inviting textures for every room.`
         : isContentPage && currentContentPage
           ? currentContentPage.subtitle || currentContentPage.body?.replace(/<[^>]*>/g, '').slice(0, 155)
           : isContact ? `Get in touch with ${pageBrand} for help choosing rugs, orders or general enquiries.`
-            : `Thoughtfully designed rugs for modern homes, with inviting textures and considered designs.`;
+            : homeContent.seoDescription || homeContent.heroDescription || `Thoughtfully designed rugs for modern homes, with inviting textures and considered designs.`;
+    const pageKeywords = isProduct && detailProduct
+      ? [detailProduct.name, detailProduct.type, detailProduct.category, detailProduct.details?.material, 'handcrafted rugs', pageBrand]
+      : isCollection ? [category, `${category} rugs`, pageBrand, 'handcrafted rugs']
+        : isContentPage && currentContentPage ? [currentContentPage.title, currentContentPage.key, pageBrand, 'rugs']
+          : [pageBrand, 'rugs', 'handcrafted rugs', ...storeCategories.slice(0, 5).map(item => item.name)];
+    const keywords = [...new Set(pageKeywords.filter(Boolean).map(value => String(value).trim()).filter(Boolean))].join(', ');
+    const canonical = `${window.location.origin}${routeUrl.pathname}`;
     document.title = pageTitle;
     const setMeta = (selector, content, attribute = 'content') => {
-      const element = document.head.querySelector(selector);
-      if (element)
-        element.setAttribute(attribute, content || '');
+      let element = document.head.querySelector(selector);
+      if (!element && selector.startsWith('meta[')) {
+        element = document.createElement('meta');
+        const name = selector.match(/name="([^"]+)"/)?.[1];
+        const property = selector.match(/property="([^"]+)"/)?.[1];
+        if (name) element.setAttribute('name', name);
+        if (property) element.setAttribute('property', property);
+        document.head.appendChild(element);
+      }
+      if (element) element.setAttribute(attribute, content || '');
+    };
+    const setLink = (rel, href, extra = {}) => {
+      let element = document.head.querySelector(`link[rel="${rel}"]${extra.hreflang ? `[hreflang="${extra.hreflang}"]` : ''}`);
+      if (!element) {
+        element = document.createElement('link');
+        element.setAttribute('rel', rel);
+        Object.entries(extra).forEach(([key, value]) => element.setAttribute(key, value));
+        document.head.appendChild(element);
+      }
+      element.setAttribute('href', href);
     };
     setMeta('meta[name="description"]', pageDescription);
+    setMeta('meta[name="keywords"]', keywords);
     setMeta('meta[property="og:title"]', pageTitle);
     setMeta('meta[property="og:description"]', pageDescription);
+    setMeta('meta[property="og:url"]', canonical);
+    setMeta('meta[property="og:site_name"]', pageBrand);
+    setMeta('meta[property="og:type"]', 'website');
     setMeta('meta[name="twitter:title"]', pageTitle);
     setMeta('meta[name="twitter:description"]', pageDescription);
+    setMeta('meta[name="twitter:card"]', 'summary');
     setMeta('meta[name="robots"]', isCart || isCheckout || isProductReviewsPage ? 'noindex, follow' : 'index, follow');
-  }, [brand, category, currentContentPage, detailProduct, isCart, isCheckout, isCollection, isContact, isContentPage, isProduct, isProductReviewsPage, routeCategory]);
+    setLink('canonical', canonical);
+    setLink('alternate', canonical, { hreflang: 'en' });
+    setLink('icon', brand.favicon || brand.logoImage || '/favicon.svg');
+    const verification = storeSettings.seo?.googleSiteVerification || brand.googleSiteVerification;
+    if (verification) setMeta('meta[name="google-site-verification"]', verification);
+  }, [brand, category, currentContentPage, detailProduct, homeContent.heroDescription, homeContent.heroTitle, homeContent.seoDescription, isCart, isCheckout, isCollection, isContact, isContentPage, isProduct, isProductReviewsPage, routeCategory, routeUrl.pathname, storeCategories, storeSettings.seo]);
   const count = bag.reduce((n, p) => n + p.quantity, 0);
   const selectedVariant = selected?.sizes?.find(item => item.label === size) || featuredSize(selected);
   const selectedPriceProduct = selected ? { ...selected, price: selectedVariant?.price ?? selected.price, discountPercentage: selectedVariant?.discountPercentage ?? selected.discountPercentage } : null;
@@ -463,14 +499,14 @@ function App() {
   return <>
     {storefrontHeader}
     {t(isCart ? <CartPage bag={bag} navigate={navigate} onQuantityChange={(item, quantity) => setBag(current => current.map(entry => entry.id === item.id && entry.size === item.size && (entry.fringes || 'without fringes') === (item.fringes || 'without fringes') ? { ...entry, quantity } : entry))} onRemove={item => setBag(current => current.filter(entry => !(entry.id === item.id && entry.size === item.size && (entry.fringes || 'without fringes') === (item.fringes || 'without fringes'))))} onCheckout={() => navigate('/checkout')} /> : isCollection ? <CollectionPage category={category} categories={storeCategories} products={collectionResult.products} page={page} limit={limit} keyword={keyword} total={collectionResult.total} totalPages={collectionResult.pages} loading={collectionLoading} error={collectionError} navigate={navigate} wishlist={wishlist} onToggleWish={toggleWish} subcategories={routeSubcategories} onQuickView={p => navigate(productPath(p))} /> : isProductReviewsPage ? <ProductReviewsPage product={detailProduct} page={page} navigate={navigate} /> : isProduct ? <ProductPage product={detailProduct} size={size} setSize={setSize} onAdd={addToBag} onBuyNow={buyNow} navigate={navigate} saved={wishlist.includes(detailProduct?.id || detailProduct?._id)} onToggleWish={toggleWish} onEnquiry={() => navigate('/contact?subject=Bulk%20%26%20Custom%20Orders')} products={storeProducts} wishlist={wishlist} categories={storeCategories} /> : isContact ? <ContactPage contact={storeSettings.contact || {}} /> : isContentPage ? <ContentPage page={currentContentPage} navigate={navigate} /> : isCheckout ? <CheckoutPage customer={customer} bag={bag} navigate={navigate} onOrderPlaced={() => setBag([])} /> : <main>
-      <section className="hero" style={activeHeroImage ? { backgroundImage: `url(${activeHeroImage})` } : undefined}><div className="hero-shade" />{activeHeroImage ? <div className="hero-visual"><img src={activeHeroImage} alt={homeContent.heroImageAlt || ''} fetchPriority="high" />{(activeHeroLabel?.trim() || activeHeroCaption?.trim()) && <button type="button" className="hero-visual-label" onClick={() => navigate(`/collections/${encodeURIComponent(heroCollectionCategory)}`)}><span>{activeHeroLabel?.trim() && <>{t(activeHeroLabel)} </>}{activeHeroCaption?.trim() && <b>{t(activeHeroCaption)}</b>}</span><ArrowUpRight size={22} /></button>}</div> : <div className="home-skeleton-block hero-visual-skeleton" />}<div className="hero-orbit"><span>{t('THE ART OF')}</span><b>{t('slow')}</b><small>{t('BEAUTIFUL LIVING')}</small></div><div className="hero-content"><span className="eyebrow light">{heroCopy('subtitle', 'heroSubtitle')?.trim() ? t(heroCopy('subtitle', 'heroSubtitle')) : t('ROOTED IN CRAFT. MADE FOR HOME.')}</span><h1>{activeHeroTitle?.trim() ? t(activeHeroTitle) : <>A little texture.<br />A lot of <em>home.</em></>}</h1><div className="hero-rich-description">{heroCopy('description', 'heroDescription')?.trim() ? <RichContent className="hero-description rich-content-block" value={t(heroCopy('description', 'heroDescription'))} /> : <p className="hero-description">Beautiful rugs. Honest materials. A softer place to land.</p>}{heroCopy('secondLine', 'heroSecondLine')?.trim() && <RichContent className="hero-second-line rich-content-block" value={t(heroCopy('secondLine', 'heroSecondLine'))} />}</div>{heroCopy('button', 'heroButton')?.trim() ? <button className="button cream" onClick={() => navigate(`/collections/${encodeURIComponent(heroCollectionCategory)}`)}>{t(heroCopy('button', 'heroButton'))}<ArrowUpRight size={19} /></button> : <button className="button cream" onClick={() => navigate(`/collections/${encodeURIComponent(heroCollectionCategory)}`)}>Explore the collection <ArrowUpRight size={19} /></button>}{activeHeroFootnote?.trim() && <div className="hero-note">{t(activeHeroFootnote)}</div>}</div><div className="hero-bottom" role="group" aria-label="Banner slides">{heroSlides.map((_, index) => <button key={index} type="button" className={`hero-dot${index === slide % heroSlides.length ? ' is-active' : ''}`} aria-label={`Show banner ${index + 1}`} aria-current={index === slide % heroSlides.length ? 'true' : undefined} onClick={() => setSlide(index)} />)}</div></section>
+      <section className="hero" style={activeHeroImage ? { backgroundImage: `url(${activeHeroImage})` } : undefined}><div className="hero-shade" />{activeHeroImage ? <div className="hero-visual"><img src={activeHeroImage} alt={homeContent.heroImageAlt || ''} fetchPriority="high" />{(activeHeroLabel?.trim() || activeHeroCaption?.trim()) && <button type="button" className="hero-visual-label" onClick={() => navigate(collectionPath(heroCollectionCategory, storeCategories))}><span>{activeHeroLabel?.trim() && <>{t(activeHeroLabel)} </>}{activeHeroCaption?.trim() && <b>{t(activeHeroCaption)}</b>}</span><ArrowUpRight size={22} /></button>}</div> : <div className="home-skeleton-block hero-visual-skeleton" />}<div className="hero-orbit"><span>{t('THE ART OF')}</span><b>{t('slow')}</b><small>{t('BEAUTIFUL LIVING')}</small></div><div className="hero-content"><span className="eyebrow light">{heroCopy('subtitle', 'heroSubtitle')?.trim() ? t(heroCopy('subtitle', 'heroSubtitle')) : t('ROOTED IN CRAFT. MADE FOR HOME.')}</span><h1>{activeHeroTitle?.trim() ? t(activeHeroTitle) : <>A little texture.<br />A lot of <em>home.</em></>}</h1><div className="hero-rich-description">{heroCopy('description', 'heroDescription')?.trim() ? <RichContent className="hero-description rich-content-block" value={t(heroCopy('description', 'heroDescription'))} /> : <p className="hero-description">Beautiful rugs. Honest materials. A softer place to land.</p>}{heroCopy('secondLine', 'heroSecondLine')?.trim() && <RichContent className="hero-second-line rich-content-block" value={t(heroCopy('secondLine', 'heroSecondLine'))} />}</div>{heroCopy('button', 'heroButton')?.trim() ? <button className="button cream" onClick={() => navigate(collectionPath(heroCollectionCategory, storeCategories))}>{t(heroCopy('button', 'heroButton'))}<ArrowUpRight size={19} /></button> : <button className="button cream" onClick={() => navigate(collectionPath(heroCollectionCategory, storeCategories))}>Explore the collection <ArrowUpRight size={19} /></button>}{activeHeroFootnote?.trim() && <div className="hero-note">{t(activeHeroFootnote)}</div>}</div><div className="hero-bottom" role="group" aria-label="Banner slides">{heroSlides.map((_, index) => <button key={index} type="button" className={`hero-dot${index === slide % heroSlides.length ? ' is-active' : ''}`} aria-label={`Show banner ${index + 1}`} aria-current={index === slide % heroSlides.length ? 'true' : undefined} onClick={() => setSlide(index)} />)}</div></section>
       <section className="benefits"><HomeBenefitItem Icon={Hand} title={homeContent.benefit1Title} body={homeContent.benefit1Body} /><HomeBenefitItem Icon={Leaf} title={homeContent.benefit2Title} body={homeContent.benefit2Body} /><HomeBenefitItem Icon={Truck} title={homeContent.benefit3Title} body={homeContent.benefit3Body} /><HomeBenefitItem Icon={() => <span className="woven-icon">{t("✳")}</span>} title={homeContent.benefit4Title} body={homeContent.benefit4Body} /></section>
       {ribbonConfigured ? <DesignRibbon content={homeContent} /> : <HomeRibbonSkeleton />}
       <section className="intro section-pad"><span className="eyebrow">{homeContent.roomsEyebrow?.trim() ? t(homeContent.roomsEyebrow) : <i className="home-skeleton-block room-eyebrow-skeleton" />}</span><h2>{homeContent.roomsTitle?.trim() ? t(homeContent.roomsTitle) : <i className="home-skeleton-block room-heading-skeleton" />}</h2><div className="rooms-rich-description">{homeContent.roomsDescription?.trim() ? <RichContent className="rooms-description rich-content-block" value={t(homeContent.roomsDescription)} /> : <i className="home-skeleton-block room-copy-skeleton" />}{homeContent.roomsSecondLine?.trim() ? <p>{t(homeContent.roomsSecondLine)}</p> : <i className="home-skeleton-block room-copy-skeleton short" />}</div><div className="room-grid">{[['room1Title', 'living'], ['room2Title', 'bedroom'], ['room3Title', 'dining']].map(([titleKey, imageKey], i) => { const name = homeContent[titleKey]?.trim(); const image = homeContent[`${imageKey}Image`]; return <button key={imageKey} className={`room-card${image ? '' : ' room-card-loading'}`} onClick={() => collection(heroCollectionCategory)}>{image ? <img src={image} alt={name || ''} loading="lazy" /> : <i className="home-skeleton-block room-image-skeleton" />}<div className="room-label">{name ? <span><small>{t('0')}{t(i + 1)}</small>{t(name)}</span> : <i className="home-skeleton-block room-title-skeleton" />}<span className="circle-arrow"><ArrowUpRight size={22} /></span></div></button>; })}</div></section>
-      <section className="collection section-pad" id="collection"><div className="section-heading"><div><span className="eyebrow"><HomeText value={homeContent.collectionEyebrow} className="collection-eyebrow-skeleton" /></span><h2><HomeText value={homeContent.collectionTitle} className="collection-title-skeleton" /></h2></div>{homeContent.collectionButton?.trim() ? <button className="text-link" onClick={() => navigate('/collections/All%20rugs')}>{t(homeContent.collectionButton)}<ArrowUpRight size={18} /></button> : <i className="home-skeleton-block collection-button-skeleton" />}</div><CollectionTabs products={storeProducts} categories={storeCategories} onOpenCategory={name => navigate(`/collections/${encodeURIComponent(name)}`)} />{(homeContent.collectionFoot || homeContent.collectionFootAccent) && <div className="collection-closing-copy">{homeContent.collectionFoot && <RichContent className="rich-content-block" value={t(homeContent.collectionFoot)} />}{homeContent.collectionFootAccent && <p>{t(homeContent.collectionFootAccent)}</p>}</div>}</section>
+      <section className="collection section-pad" id="collection"><div className="section-heading"><div><span className="eyebrow"><HomeText value={homeContent.collectionEyebrow} className="collection-eyebrow-skeleton" /></span><h2><HomeText value={homeContent.collectionTitle} className="collection-title-skeleton" /></h2></div>{homeContent.collectionButton?.trim() ? <button className="text-link" onClick={() => navigate(collectionPath('All rugs', storeCategories))}>{t(homeContent.collectionButton)}<ArrowUpRight size={18} /></button> : <i className="home-skeleton-block collection-button-skeleton" />}</div><CollectionTabs products={storeProducts} categories={storeCategories} onOpenCategory={name => navigate(collectionPath(name, storeCategories))} />{(homeContent.collectionFoot || homeContent.collectionFootAccent) && <div className="collection-closing-copy">{homeContent.collectionFoot && <RichContent className="rich-content-block" value={t(homeContent.collectionFoot)} />}{homeContent.collectionFootAccent && <p>{t(homeContent.collectionFootAccent)}</p>}</div>}</section>
       <SignatureEdit products={storeProducts} content={homeContent} onSelect={p => navigate(productPath(p))} />
       <MaterialEdit onExplore={collection} products={storeProducts} content={homeContent} onSelect={p => navigate(productPath(p))} />
-      <section className="story" id="story"><div className="story-image">{storyContent.image ? <img src={storyContent.image} loading="lazy" alt="" /> : <i className="home-skeleton-block story-image-skeleton" />}</div><div className="story-copy"><span className="eyebrow"><HomeText value={storyContent.subtitle} className="story-eyebrow-skeleton" /></span><h2><HomeText value={storyContent.title} className="story-title-skeleton" /></h2>{storyContent.body?.trim() ? <RichContent className="story-paragraph rich-content-block" value={t(storyContent.body)} /> : <i className="home-skeleton-block story-paragraph-skeleton" />}{storyContent.secondParagraph?.trim() ? <RichContent className="story-paragraph rich-content-block" value={t(storyContent.secondParagraph)} /> : <i className="home-skeleton-block story-paragraph-skeleton" />}{storyContent.link?.trim() && <button type="button" className="text-link story-link" onClick={() => navigate(`/collections/${encodeURIComponent('Rugs&Runner')}`)}>{t(storyContent.link)}<ArrowUpRight size={17} /></button>}{storyContent.signature?.trim() && <p className="story-signature">{t(storyContent.signature)}</p>}</div></section>
+      <section className="story" id="story"><div className="story-image">{storyContent.image ? <img src={storyContent.image} loading="lazy" alt="" /> : <i className="home-skeleton-block story-image-skeleton" />}</div><div className="story-copy"><span className="eyebrow"><HomeText value={storyContent.subtitle} className="story-eyebrow-skeleton" /></span><h2><HomeText value={storyContent.title} className="story-title-skeleton" /></h2>{storyContent.body?.trim() ? <RichContent className="story-paragraph rich-content-block" value={t(storyContent.body)} /> : <i className="home-skeleton-block story-paragraph-skeleton" />}{storyContent.secondParagraph?.trim() ? <RichContent className="story-paragraph rich-content-block" value={t(storyContent.secondParagraph)} /> : <i className="home-skeleton-block story-paragraph-skeleton" />}{storyContent.link?.trim() && <button type="button" className="text-link story-link" onClick={() => navigate(collectionPath('Rugs&Runner', storeCategories))}>{t(storyContent.link)}<ArrowUpRight size={17} /></button>}{storyContent.signature?.trim() && <p className="story-signature">{t(storyContent.signature)}</p>}</div></section>
       <section className="size-section section-pad" id="spaces"><div><span className="eyebrow"><HomeText value={homeContent.sizeEyebrow} className="size-eyebrow-skeleton" /></span><h2>{sizeTitleParts ? <>{t(sizeTitleParts[1])}<br /><em>{t(sizeTitleParts[2])}</em></> : t(sizeTitle)}</h2>{homeContent.sizeDescription?.trim() ? <RichContent className="size-description rich-content-block" value={t(homeContent.sizeDescription)} /> : <p className="size-description">From a cosy corner to a room full of life. Find the size that brings it all together.</p>}</div><div className="sizes">{sizeIndexes.map((i, index) => { const defaults = sizeDefaults[index]; const name = homeContent[`size${i}Name`]?.trim() || defaults.name, dims = homeContent[`size${i}Dims`]?.trim() || defaults.dims, desc = homeContent[`size${i}Caption`]?.trim() || defaults.caption; return <button key={i} onClick={() => { setSize(dims); setPanel('guide'); }}><div className={`size-drawing size-${index}`}><span /></div><h3>{t(name)}</h3><span>{t(dims)}</span><small>{t(desc)}</small></button>; })}</div></section>
       <section className="craft-banner" id="craft"><span className="eyebrow"><HomeText value={homeContent.craftEyebrow} className="craft-eyebrow-skeleton" /></span><h2><HomeText value={homeContent.craftTitle} className="craft-title-skeleton" /></h2>{homeContent.craftDescription?.trim() ? <RichContent className="craft-description rich-content-block" value={t(homeContent.craftDescription)} /> : <i className="home-skeleton-block craft-description-skeleton" />}<div><span><Leaf size={19} />{homeContent.craftPoint1?.trim() ? t(homeContent.craftPoint1) : <i className="home-skeleton-block craft-point-skeleton" />}</span><span><Hand size={19} />{homeContent.craftPoint2?.trim() ? t(homeContent.craftPoint2) : <i className="home-skeleton-block craft-point-skeleton" />}</span><span>✳ {homeContent.craftPoint3?.trim() ? t(homeContent.craftPoint3) : <i className="home-skeleton-block craft-point-skeleton" />}</span></div></section>
       <section className="newsletter"><div><span className="eyebrow"><HomeText value={homeContent.newsletterEyebrow} className="newsletter-eyebrow-skeleton" /></span><h2><HomeText value={homeContent.newsletterTitle} className="newsletter-title-skeleton" /></h2>{homeContent.newsletterDescription?.trim() ? <RichContent className="newsletter-description rich-content-block" value={t(homeContent.newsletterDescription)} /> : <i className="home-skeleton-block newsletter-description-skeleton" />}</div>{homeContent.newsletterPlaceholder?.trim() ? <form onSubmit={async (e) => {
@@ -509,7 +545,7 @@ function App() {
       shipping: 'Shipping & returns',
       contact: 'Come say hello'
     }[panel])}</h2><button aria-label="Close panel" onClick={() => setPanel(null)}><X /></button></div>
-      {t(panel === 'menu' && <div className="menu-links"><button onClick={() => { setPanel(null); navigate('/contact'); }}>{t('Contact Us')}<ArrowUpRight /></button>{t(['All rugs', ...storeCategories.map(category => category.name)].map(f => <button onClick={() => navigate(`/collections/${encodeURIComponent(f)}`)} key={f}>{t(f)}<ArrowUpRight /></button>))}</div>)}
+      {t(panel === 'menu' && <div className="menu-links"><button onClick={() => { setPanel(null); navigate('/contact'); }}>{t('Contact Us')}<ArrowUpRight /></button>{t(['All rugs', ...storeCategories.map(category => category.name)].map(f => <button onClick={() => navigate(collectionPath(f, storeCategories))} key={f}>{t(f)}<ArrowUpRight /></button>))}</div>)}
       {panel === 'profile' && customer && <CustomerProfileForm customer={customer} onSaved={setCustomer} />}
       {t(panel === 'search' && <><form className="search-field" role="search" onSubmit={event => { event.preventDefault(); rememberSearch(query); }}><Search size={19} /><input autoFocus placeholder="Try wool, jute, sandstone…" aria-label="Search products" value={query} onChange={e => setQuery(e.target.value)} /></form>{!query.trim() && recentSearches.length > 0 && <section className="recent-searches"><div className="search-section-heading"><span>{t("Recent searches")}</span><button onClick={() => {
         setRecentSearches([]); try {
