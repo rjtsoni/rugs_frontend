@@ -16,7 +16,7 @@ npm run build
 npm run preview
 ```
 
-Reusable components include the CSS-rendered `Rug` design. With the Node API connected, MongoDB provides products, categories, brand settings, homepage content and content pages. The storefront uses built-in sample rugs as a fallback when the API is unavailable. Wishlist, shopping bag and newsletter confirmation are still local demo state; checkout and email delivery are not connected.
+Reusable components include the CSS-rendered `Rug` design. With the Node API connected, MongoDB provides products, categories, brand settings, homepage content and content pages. The storefront uses built-in sample rugs as a fallback when the API is unavailable. Wishlist, shopping bag and newsletter confirmation are still local demo state. Checkout uses the sibling Node API to create a Razorpay payment order; the API must be configured with Razorpay test/live keys before checkout can be used.
 
 Interior photography loads from Unsplash and typography from Google Fonts; these require internet access. Product rug illustrations are generated with CSS and require no external images. Replace the sample name, copy, product illustrations, prices, policies and contact details before a commercial launch.
 

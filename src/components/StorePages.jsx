@@ -10,6 +10,16 @@ import { collectionPath, slugifyRouteSegment } from '../routing';
 import { customerApi, submitContactMessage, getProductReviews, submitProductReview, warmStorefrontApi } from '../services/api';
 import './StorePages.css';
 const money = (value, currency = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || 'USD', maximumFractionDigits: 2 }).format(Number(value || 0));
+function loadRazorpayCheckout() {
+  if (window.Razorpay) return Promise.resolve(true);
+  return new Promise(resolve => {
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+  });
+}
 export const productPath = p => `/products/${slugifyRouteSegment(p.slug || `${p.id}-${p.name}`)}`;
 function Breadcrumbs({ items, navigate }) {
   return <nav className="store-breadcrumbs" aria-label="Breadcrumb"><ol>{items.map((item, index) => <li key={`${item.label}-${index}`}>{index > 0 && <ChevronRight size={14} aria-hidden="true" />}{item.href && index < items.length - 1 ? <button onClick={() => navigate(item.href)}>{t(item.label)}</button> : <span aria-current="page">{t(item.label)}</span>}</li>)}</ol></nav>;
@@ -311,16 +321,51 @@ export function CheckoutPage({ customer, bag, navigate, onOrderPlaced }) {
   const change = event => setForm(current => ({ ...current, [event.target.name]: event.target.value }));
   async function submit(event) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('');
+    let checkoutOpened = false;
     try {
       const currency = bag[0]?.currency || 'USD';
       const response = await customerApi(customer ? '/api/customer/orders' : '/api/storefront/orders', { method: 'POST', body: JSON.stringify({ currency, shipping: form, items: bag.map(item => ({ productId: item.id, size: item.size, quantity: item.quantity, fringes: item.fringes || 'without fringes', ...(item.customSize ? { customSize: { height: item.customSize.height, width: item.customSize.width, unit: 'ft' } } : {}) })) }) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Could not create your order.');
-      setOrder(result.order); onOrderPlaced?.();
+      if (!result.order || !result.checkout?.keyId || !result.checkout?.razorpayOrderId) throw new Error('Razorpay checkout is not configured. Please contact us to complete your order.');
+      const loaded = await loadRazorpayCheckout();
+      if (!loaded) throw new Error('Could not load secure checkout. Check your connection and try again.');
+      const checkout = new window.Razorpay({
+        key: result.checkout.keyId,
+        amount: result.checkout.amount,
+        currency: result.checkout.currency,
+        order_id: result.checkout.razorpayOrderId,
+        name: 'Aara Rugs',
+        description: `Order ${result.order.orderNumber}`,
+        prefill: { name: form.name, email: form.email, contact: form.mobile },
+        theme: { color: '#354335' },
+        handler: async payment => {
+          try {
+            const verification = await customerApi('/api/payments/razorpay/verify', {
+              method: 'POST',
+              body: JSON.stringify({ orderId: result.order._id, razorpay_order_id: payment.razorpay_order_id, razorpay_payment_id: payment.razorpay_payment_id, razorpay_signature: payment.razorpay_signature })
+            });
+            const verified = await verification.json().catch(() => ({}));
+            if (!verification.ok) throw new Error(verified.error || 'Payment could not be verified. Please contact support before trying again.');
+            if (verified.paymentConfirmed) {
+              setOrder(verified.order);
+              onOrderPlaced?.();
+            } else {
+              setMessage(`Payment for ${verified.order.orderNumber} is authorized and awaiting capture. Please do not pay again; the order will be confirmed once payment is captured.`);
+              onOrderPlaced?.();
+            }
+          } catch (verificationError) {
+            setError(verificationError.message || 'Payment was received but needs verification. Please contact support.');
+          } finally { setBusy(false); }
+        },
+        modal: { ondismiss: () => { setBusy(false); setMessage('Checkout closed. Your order is saved as unpaid; you can try again from checkout.'); } }
+      });
+      checkout.open();
+      checkoutOpened = true;
     } catch (e) { setError(e.message); }
-    finally { setBusy(false); }
+    finally { if (!checkoutOpened) setBusy(false); }
   }
-  if (order) return <main className="store-page checkout-page"><Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: 'All rugs', href: '/collections/all-rugs' }, { label: 'Order placed' }]} navigate={navigate} /><section className="order-confirmation"><span className="eyebrow">ORDER RECEIVED</span><h1>Thank you, {order.customer?.name || customer?.name || order.customerDetails?.name || 'there'}.</h1><p>Your demo order <b>{order.orderNumber}</b> has been placed. Its current status is <b>{order.status}</b>.</p><button className="button olive" onClick={() => navigate('/')}>Continue shopping <ArrowRight size={18} /></button></section></main>;
+  if (order) return <main className="store-page checkout-page"><Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: 'All rugs', href: '/collections/all-rugs' }, { label: 'Order placed' }]} navigate={navigate} /><section className="order-confirmation"><span className="eyebrow">PAYMENT CONFIRMED</span><h1>Thank you, {order.customer?.name || customer?.name || order.customerDetails?.name || 'there'}.</h1><p>Your order <b>{order.orderNumber}</b> is confirmed. Payment status: <b>{order.paymentStatus}</b>.</p><button className="button olive" onClick={() => navigate('/')}>Continue shopping <ArrowRight size={18} /></button></section></main>;
   const subtotal = bag.reduce((total, item) => total + (Number(item.price) || 0) * item.quantity, 0);
-  return <main className="store-page checkout-page"><Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: 'All rugs', href: '/collections/all-rugs' }, { label: 'Shopping cart', href: '/cart' }, { label: 'Checkout' }]} navigate={navigate} /><div className="store-page-heading"><span className="eyebrow">RUGS · CHECKOUT</span><h1>Make yourself at home.</h1><p>Review your selection and add delivery details.</p></div><div className="checkout-layout"><form className="checkout-form" onSubmit={submit}><h2>Delivery details</h2><label>Full name<input name="name" required minLength="2" maxLength="100" autoComplete="name" value={form.name} onChange={change} /></label><label>Email<input name="email" required type="email" maxLength="254" autoComplete="email" value={form.email} onChange={change} /></label><label>Mobile number<input name="mobile" required minLength="7" maxLength="25" autoComplete="tel" value={form.mobile} onChange={change} /></label><label>Delivery address<textarea name="address" required maxLength="500" rows="3" autoComplete="street-address" value={form.address} onChange={change} /></label><div className="checkout-two-col"><label>City<input name="city" required maxLength="100" autoComplete="address-level2" value={form.city} onChange={change} /></label><label>PIN code<input name="postalCode" required maxLength="20" autoComplete="postal-code" value={form.postalCode} onChange={change} /></label></div><label>State<input name="state" maxLength="100" autoComplete="address-level1" value={form.state} onChange={change} /></label>{error && <p className="checkout-error" role="alert">{error}</p>}{message && <p className="checkout-message" role="status">{message}</p>}<button className="button olive" disabled={!bag.length || busy}>{busy ? 'Placing demo order…' : bag.length ? 'Place demo order' : 'Your cart is empty'}</button><small className="checkout-demo-note">This creates a dummy order for admin review. No payment is collected.</small></form><aside className="checkout-summary"><span className="eyebrow">YOUR SELECTION</span><h2>Order summary</h2>{bag.map(item => <div className="checkout-item" key={`${item.id}-${item.size}-${item.fringes || 'without fringes'}`}><span><b>{item.name}</b><small>{item.size}{item.customSize && ` · Custom ${item.customSize.height} × ${item.customSize.width} ft`}{` · ${item.fringes || 'without fringes'} · Qty ${item.quantity}`}</small></span><strong>{money(item.price * item.quantity, item.currency)}</strong></div>)}<div className="checkout-total"><span>Estimated total</span><b>{money(subtotal, bag[0]?.currency || 'USD')}</b></div><small>Shipping details are collected above.</small></aside></div></main>;
+  return <main className="store-page checkout-page"><Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: 'All rugs', href: '/collections/all-rugs' }, { label: 'Shopping cart', href: '/cart' }, { label: 'Checkout' }]} navigate={navigate} /><div className="store-page-heading"><span className="eyebrow">RUGS · CHECKOUT</span><h1>Make yourself at home.</h1><p>Review your selection and add delivery details.</p></div><div className="checkout-layout"><form className="checkout-form" onSubmit={submit}><h2>Delivery details</h2><label>Full name<input name="name" required minLength="2" maxLength="100" autoComplete="name" value={form.name} onChange={change} /></label><label>Email<input name="email" required type="email" maxLength="254" autoComplete="email" value={form.email} onChange={change} /></label><label>Mobile number<input name="mobile" required minLength="7" maxLength="25" autoComplete="tel" value={form.mobile} onChange={change} /></label><label>Delivery address<textarea name="address" required maxLength="500" rows="3" autoComplete="street-address" value={form.address} onChange={change} /></label><div className="checkout-two-col"><label>City<input name="city" required maxLength="100" autoComplete="address-level2" value={form.city} onChange={change} /></label><label>PIN code<input name="postalCode" required maxLength="20" autoComplete="postal-code" value={form.postalCode} onChange={change} /></label></div><label>State<input name="state" maxLength="100" autoComplete="address-level1" value={form.state} onChange={change} /></label>{error && <p className="checkout-error" role="alert">{error}</p>}{message && <p className="checkout-message" role="status">{message}</p>}<button className="button olive" disabled={!bag.length || busy}>{busy ? 'Opening secure checkout…' : bag.length ? 'Pay securely with Razorpay' : 'Your cart is empty'}</button><small className="checkout-demo-note">You’ll complete payment on Razorpay’s secure checkout page.</small></form><aside className="checkout-summary"><span className="eyebrow">YOUR SELECTION</span><h2>Order summary</h2>{bag.map(item => <div className="checkout-item" key={`${item.id}-${item.size}-${item.fringes || 'without fringes'}`}><span><b>{item.name}</b><small>{item.size}{item.customSize && ` · Custom ${item.customSize.height} × ${item.customSize.width} ft`}{` · ${item.fringes || 'without fringes'} · Qty ${item.quantity}`}</small></span><strong>{money(item.price * item.quantity, item.currency)}</strong></div>)}<div className="checkout-total"><span>Estimated total</span><b>{money(subtotal, bag[0]?.currency || 'USD')}</b></div><small>Shipping details are collected above.</small></aside></div></main>;
 }
