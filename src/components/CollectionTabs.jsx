@@ -24,7 +24,7 @@ export default function CollectionTabs({ products = [], categories = [], onOpenC
   return <div className="collection-picker">
     <div className="picker-caption"><span>{t('SHOP BY CATEGORY')}</span><button onClick={() => onOpenCategory('All rugs')}>{t('')}</button></div>
     <div className="collection-editorial-grid" aria-label={t('Shop rugs by category')}>
-      {featured && <button className={`featured-category${featured.image ? '' : ' category-loading'}`} onClick={() => onOpenCategory(featured.category.name)} aria-label={`${t(featured.category.name)}, ${featured.matches.length} ${t('items')}`}>
+      {featured && <button className={`featured-category${featured.image ? '' : ' category-loading'}`} onClick={() => onOpenCategory('All rugs')} aria-label={`${t(featured.category.name)}, ${featured.matches.length} ${t('items')}`}>
         {featured.image && <img src={featured.image} alt="" loading="lazy" />}
         <span className="featured-category-shade" />
         {featured.category.name && <span className="featured-category-note">{t(featured.category.name)}</span>}
@@ -39,3 +39,4 @@ export default function CollectionTabs({ products = [], categories = [], onOpenC
     </div>
   </div>;
 }
+

@@ -36,3 +36,19 @@ In another terminal run `npm run dev` in `D:\new\Rugs_admin` and open http://loc
 The flag selector offers 32 languages. English and Hindi work without a service. Other languages load the complete UI catalog from the official Google Cloud Translation Basic v2 API through a server-only /api/translate endpoint, then switch the React UI in place. Product names and INR prices remain unchanged.
 
 Copy .env.example to .env, configure GOOGLE_TRANSLATE_API_KEY from a Google Cloud project with Cloud Translation API enabled and billing configured, then restart npm run dev. Never prefix this key with VITE_. npm run build followed by npm run preview also provides the translation endpoint. A static-only hosting upload does not provide this endpoint: production needs a Node server with the same translation middleware or a serverless equivalent. The API caches completed translations per language in server memory, accepts only a fixed source catalog and supported targets, and does not accept arbitrary user text. Machine translations need editorial review before commercial publication.
+
+## Production SEO metadata
+
+Build and run the storefront with the Node production server so product, collection and content routes receive server-rendered title, description, canonical, Open Graph and Twitter tags:
+
+```sh
+npm run build
+npm start
+```
+
+Configure the hosting service to run `npm start` after the build, set `SITE_URL=https://tanurugs.com`, and forward the original `Host` and `X-Forwarded-Proto` headers. Serving only the `dist` folder from static hosting skips the SEO middleware and returns generic metadata for every SPA route.
+
+For local VS Code use, run `npm run dev:local` for Vite at http://localhost:5173. Run `npm run dev:production` to build and preview the production server locally at http://localhost:3000 with tanurugs.com canonical URLs and the live API. This preview does not deploy changes to tanurugs.com.
+
+
+If port 3000 is occupied, `npm run dev:production` automatically selects the next available port and prints its URL.

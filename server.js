@@ -85,6 +85,7 @@ export function seoMiddleware(getApiBase = () => 'https://api.tanurugs.com') {
     if (req.method !== 'GET' || !req.headers.accept?.includes('text/html')) return next();
     const requestUrl = new URL(req.url || '/', 'http://localhost');
     const pathname = requestUrl.pathname;
+    console.log(`SEO Middleware: ${requestUrl}`);
     const cleanPath = getCleanRoute(pathname);
     if (cleanPath !== pathname) {
       res.statusCode = 301;
@@ -169,4 +170,59 @@ export function seoMiddleware(getApiBase = () => 'https://api.tanurugs.com') {
     };
     next();
   };
+}
+
+// Production entry point: serve the built SPA and inject route metadata into HTML.
+import { createServer } from 'node:http';
+import { createReadStream } from 'node:fs';
+import { stat, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const serverFile = fileURLToPath(import.meta.url);
+if (process.argv[1] && path.resolve(process.argv[1]) === serverFile) {
+  const root = path.dirname(serverFile);
+  const dist = path.join(root, 'dist');
+  const mime = {
+    '.css': 'text/css; charset=utf-8', '.html': 'text/html; charset=utf-8',
+    '.ico': 'image/x-icon', '.jpeg': 'image/jpeg', '.jpg': 'image/jpeg',
+    '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
+    '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp',
+    '.woff': 'font/woff', '.woff2': 'font/woff2'
+  };
+  const seo = seoMiddleware(() => process.env.VITE_API_URL || 'https://api.tanurugs.com');
+  const server = createServer((req, res) => {
+    const deliver = async () => {
+      let pathname;
+      try { pathname = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname); }
+      catch { res.writeHead(400).end('Invalid URL'); return; }
+      const relative = pathname.replace(/^[/\\]+/, '');
+      const file = path.resolve(dist, relative);
+      if (file !== dist && !file.startsWith(`${dist}${path.sep}`)) { res.writeHead(403).end('Forbidden'); return; }
+      try {
+        const info = await stat(file);
+        if (info.isFile()) {
+          res.setHeader('Content-Type', mime[path.extname(file).toLowerCase()] || 'application/octet-stream');
+          res.setHeader('Cache-Control', /[.-][a-f\d]{8,}[.-]/i.test(path.basename(file)) ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
+          res.writeHead(200);
+          if (req.method === 'HEAD') res.end(); else createReadStream(file).pipe(res);
+          return;
+        }
+      } catch { /* SPA routes fall back to the built document. */ }
+      if (!req.headers.accept?.includes('text/html')) { res.writeHead(404).end('Not found'); return; }
+      try {
+        const html = await readFile(path.join(dist, 'index.html'));
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.end(req.method === 'HEAD' ? undefined : html);
+      } catch {
+        res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Production build is missing. Run npm run build first.');
+      }
+    };
+    if (req.method === 'GET' || req.method === 'HEAD') seo(req, res, () => { void deliver(); });
+    else res.writeHead(405, { Allow: 'GET, HEAD' }).end('Method not allowed');
+  });
+  const port = Number(process.env.PORT || 3000);
+  server.listen(port, '0.0.0.0', () => console.log(`Tanu Rugs frontend listening on port ${port}`));
 }

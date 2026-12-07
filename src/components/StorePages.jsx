@@ -20,7 +20,7 @@ function loadRazorpayCheckout() {
     document.head.appendChild(script);
   });
 }
-export const productPath = p => `/products/${slugifyRouteSegment(p.slug || `${p.id}-${p.name}`)}`;
+export const productPath = (p, sourceCollection = '') => { const path = `/products/${slugifyRouteSegment(p.slug || `${p.id}-${p.name}`)}`; return sourceCollection ? `${path}?from=${encodeURIComponent(sourceCollection)}` : path; };
 function Breadcrumbs({ items, navigate }) {
   return <nav className="store-breadcrumbs" aria-label="Breadcrumb"><ol>{items.map((item, index) => <li key={`${item.label}-${index}`}>{index > 0 && <ChevronRight size={14} aria-hidden="true" />}{item.href && index < items.length - 1 ? <button onClick={() => navigate(item.href)}>{t(item.label)}</button> : <span aria-current="page">{t(item.label)}</span>}</li>)}</ol></nav>;
 }
@@ -106,7 +106,8 @@ export function CollectionPage({ category, categories = [], products = [], page 
   onEnquiry,
   products = [],
   wishlist = [],
-  categories = []
+  categories = [],
+  sourceCollection = ''
 }) {
   const productCurrency = product?.currency || 'USD';
   const money = value => new Intl.NumberFormat('en-US', { style: 'currency', currency: productCurrency, maximumFractionDigits: 2 }).format(Number(value || 0));
@@ -149,7 +150,7 @@ export function CollectionPage({ category, categories = [], products = [], page 
   const normalizeCategory = value => String(value?.name || value || '').trim().toLocaleLowerCase();
   const productCategoryName = String(product?.category?.name || product?.category || '').trim();
   const selectedProductCategory = categories.find(item => normalizeCategory(item) === normalizeCategory(productCategoryName));
-  const rugsRunnerRoot = categories.find(item => normalizeCategory(item).replace(/[^a-z0-9]/g, '') === 'rugsrunner');
+  const rugsRunnerRoot = categories.find(item => ['rugsrunner', 'rugsrunners'].includes(normalizeCategory(item).replace(/[^a-z0-9]/g, '')));
   const productCategoryAncestors = [];
   let productCategoryCursor = selectedProductCategory;
   while (productCategoryCursor?.parentCategory) {
@@ -162,8 +163,33 @@ export function CollectionPage({ category, categories = [], products = [], page 
   const productBreadcrumbCategories = productCategoryName
     ? selectedProductCategory && rugsRunnerRoot && normalizeCategory(selectedProductCategory) === normalizeCategory(rugsRunnerRoot)
       ? [selectedProductCategory]
-      : [rugsRunnerRoot, ...productCategoryAncestors, ...(selectedProductCategory ? [selectedProductCategory] : [{ name: productCategoryName }])].filter((item, index, all) => all.findIndex(candidate => normalizeCategory(candidate) === normalizeCategory(item)) === index)
+      : [...(rugsRunnerRoot ? [rugsRunnerRoot] : []), ...productCategoryAncestors, ...(selectedProductCategory ? [selectedProductCategory] : [{ name: productCategoryName }])].filter((item, index, all) => all.findIndex(candidate => normalizeCategory(candidate) === normalizeCategory(item)) === index)
     : rugsRunnerRoot ? [rugsRunnerRoot] : [{ name: 'Rugs&Runner' }];
+  const sourceBreadcrumb = (() => {
+    if (!sourceCollection) return null;
+    try {
+      const sourceUrl = new URL(sourceCollection, window.location.origin);
+      if (sourceUrl.origin !== window.location.origin || !sourceUrl.pathname.startsWith('/collections/')) return null;
+      const segment = decodeURIComponent(sourceUrl.pathname.split('/')[2] || '');
+      if (!segment) return null;
+      const sourceSlug = slugifyRouteSegment(segment);
+      const sourceCategory = categories.find(item => slugifyRouteSegment(item?.slug || item?.name) === sourceSlug);
+      return {
+        label: sourceCategory?.name || (sourceSlug === 'all-rugs' ? 'All rugs' : sourceSlug.replace(/-/g, ' ')),
+        href: sourceUrl.pathname + sourceUrl.search
+      };
+    } catch { return null; }
+  })();
+  const productBreadcrumbItems = sourceBreadcrumb
+    ? [
+      { label: 'Home', href: '/' },
+      sourceBreadcrumb,
+      ...(productCategoryName && slugifyRouteSegment(productCategoryName) !== slugifyRouteSegment(sourceBreadcrumb.label)
+        ? [{ label: productCategoryName, href: collectionPath(productCategoryName, categories) }]
+        : []),
+      { label: product.name }
+    ]
+    : [{ label: 'Home', href: '/' }, ...productBreadcrumbCategories.map(item => ({ label: item?.name, href: collectionPath(item?.name, categories) })), { label: product.name }];
   const categoryProducts = products.filter(item => String(item.id || item._id) !== productId && normalizeCategory(item.category) === normalizeCategory(product?.category));
   const youMayAlsoLikeProducts = products.filter(item => String(item.id || item._id) !== String(product?.id || product?._id) && item.youMayAlsoLike).slice(0, 4);
   const youMayAlsoLikeIds = new Set(youMayAlsoLikeProducts.map(item => String(item.id || item._id)));
@@ -219,7 +245,7 @@ export function CollectionPage({ category, categories = [], products = [], page 
     setReviewError(''); const reader = new FileReader(); reader.onload = () => setReviewDraft(current => ({ ...current, media: String(reader.result || '') })); reader.onerror = () => setReviewError('Could not read this image.'); reader.readAsDataURL(file);
   }
   if (!product) return <main className="store-page"><h1>{t("Piece not found.")}</h1><button className="text-link" onClick={() => navigate('/')}>{t("Return home ")}<ArrowRight size={18} /></button></main>;
-  return <main className="store-page product-detail-page"><Breadcrumbs items={[{ label: 'Home', href: '/' }, ...productBreadcrumbCategories?.map(item => ({ label: item?.name, href: collectionPath(item?.name, categories) })), { label: product.name }]} navigate={navigate} /><div className="detail-layout"><div className="detail-art" onMouseMove={event => { if (!zoom) return; const rect = event.currentTarget.getBoundingClientRect(); setZoomOrigin(`${((event.clientX - rect.left) / rect.width) * 100}% ${((event.clientY - rect.top) / rect.height) * 100}%`); }} onMouseLeave={() => setZoom(false)}>{productImages?.length ? <><img className={zoom ? 'is-zoomed' : ''} src={productImages[imageIndex]} alt={`${product.name}, ${selectedSizeLabel}, image ${imageIndex + 1}`} onClick={() => setZoom(value => !value)} />{zoom && <span className="detail-zoom-lens" style={{ left: zoomOrigin.split(' ')[0], top: zoomOrigin.split(' ')[1], backgroundImage: `url("${productImages[imageIndex]}")`, backgroundPosition: zoomOrigin }} aria-hidden="true" />}<button className="detail-zoom-toggle" type="button" aria-label={zoom ? 'Zoom out' : 'Zoom in'} onClick={() => setZoom(value => !value)}>{zoom ? <ZoomOut size={17} /> : <ZoomIn size={17} />}
+  return <main className="store-page product-detail-page"><Breadcrumbs items={productBreadcrumbItems} navigate={navigate} /><div className="detail-layout"><div className="detail-art" onMouseMove={event => { if (!zoom) return; const rect = event.currentTarget.getBoundingClientRect(); setZoomOrigin(`${((event.clientX - rect.left) / rect.width) * 100}% ${((event.clientY - rect.top) / rect.height) * 100}%`); }} onMouseLeave={() => setZoom(false)}>{productImages?.length ? <><img className={zoom ? 'is-zoomed' : ''} src={productImages[imageIndex]} alt={`${product.name}, ${selectedSizeLabel}, image ${imageIndex + 1}`} onClick={() => setZoom(value => !value)} />{zoom && <span className="detail-zoom-lens" style={{ left: zoomOrigin.split(' ')[0], top: zoomOrigin.split(' ')[1], backgroundImage: `url("${productImages[imageIndex]}")`, backgroundPosition: zoomOrigin }} aria-hidden="true" />}<button className="detail-zoom-toggle" type="button" aria-label={zoom ? 'Zoom out' : 'Zoom in'} onClick={() => setZoom(value => !value)}>{zoom ? <ZoomOut size={17} /> : <ZoomIn size={17} />}
   </button>{productImages?.length > 1 && <><div className="detail-thumbnails">{productImages?.map((image, index) => <button type="button" className={index === imageIndex ? 'active' : ''} key={`${index}-${image?.slice(0, 24)}`} aria-label={`Show image ${index + 1}`} onClick={() => setImageIndex(index)}><img src={image} alt="" /></button>)}</div><div className="detail-image-nav"><button type="button" aria-label="Previous product image" onClick={() => setImageIndex(index => (index + productImages?.length - 1) % productImages?.length)}>‹</button><span>{imageIndex + 1} / {productImages?.length}</span><button type="button" aria-label="Next product image" onClick={() => setImageIndex(index => (index + 1) % productImages?.length)}>›</button></div></>}</> : <Rug design={product?.design} />}<span>{t("")}</span></div><div className="detail-copy"><span className="eyebrow">{t("THE Rugs COLLECTION ")}{t(String(product.id)?.padStart(2, '0'))}</span><h1>{t(product?.name)}</h1><p>{t(product?.type)}{t(" · Made in India")}</p><button type="button" className="product-rating-link" onClick={() => document.getElementById("product-reviews")?.scrollIntoView({ behavior: "smooth" })}><span>{Array?.from({ length: 5 }, (_, index) => <Star key={index} size={15} fill={index < Math.round(rating) ? "currentColor" : "none"} />)}</span><b>{reviewCount ? rating.toFixed(1) : "New"}</b><u>{reviewCount ? `${reviewCount} reviews` : "No reviews yet"}</u></button><div className="detail-price"><b>{money(salePrice)}</b>{discount > 0 && <><del>{money(regularPrice)}</del><span>{discount}% OFF</span></>}</div><RichContent className="product-description rich-content-block" value={t(product.description || `A thoughtful foundation for a beautiful home. ${product.name} brings natural texture, considered colour and the character of handcraft into your favourite spaces.`)} /><div className="product-benefits"><div><Truck size={21} /><div className="product-benefit-copy"><b>{details.freeDelivery === false ? 'Delivery charge' : 'Free delivery'}</b>{details.delivery ? <RichContent className="product-benefit-rich rich-content-block" value={t(details.delivery)} /> : <small>{details.freeDelivery === false ? money(details.deliveryCharge) : 'For this product'}</small>}</div></div><div><RefreshCcw size={21} /><div className="product-benefit-copy"><b>Returns & replacement</b>{details.returns ? <RichContent className="product-benefit-rich rich-content-block" value={t(details.returns)} /> : <small>Contact us for eligibility</small>}</div></div><div><Hand size={21} /><span><b>Handcrafted</b><small>{details.origin || 'Made in India'}</small></span></div><div><Package size={21} /><span><b>{details.material || product.type || 'Thoughtful materials'}</b><small>{details.texture || 'Made for everyday living'}</small></span></div></div><span className="modal-size-heading">{t("Choose your size")}</span>{sizes.length ? <><details className="modal-size-dropdown"><summary><span className="modal-size-current-label">{t(customSizeEnabled ? customVariant?.label || "Enter custom dimensions" : selectedSizeLabel || "Choose your size")}</span><span className="modal-size-current-price">{money(salePrice)}{discount > 0 && <><del>{money(regularPrice)}</del><i>{discount}% OFF</i></>}</span></summary><div className="modal-size-options" role="listbox" aria-label={t("Choose your size")}>
     {sizes.map(item => { const label = item?.label; const priceProduct = { price: item?.price ?? product?.price, discountPercentage: item.discountPercentage ?? product.discountPercentage }; const price = Number(priceProduct.price) || 0; const sale = discountedPrice(priceProduct); const percent = discountPercent(priceProduct); const isSelected = selectedSizeLabel === label; return <button type="button" className={`modal-size-option${isSelected ? ' is-selected' : ''}`} role="option" aria-selected={isSelected} key={label} onClick={e => { setActiveSize(label); setSize(label); e.currentTarget.closest('details').open = false; }}><span className="modal-size-label">{t(label)}</span><span className="modal-size-prices">{percent > 0 && <del>{money(price)}</del>}<b>{money(sale)}</b>{percent > 0 && <i>{percent}% OFF</i>}</span></button>; })}
   </div></details><div className="size-price-note">{discount > 0 ? `${discount}% discount included in price · You save ${money(regularPrice - salePrice)} on this size` : 'Price shown is for the selected size.'}</div></> : <p className="size-price-note">Size options will be available soon.</p>}
@@ -370,3 +396,4 @@ export function CheckoutPage({ customer, bag, navigate, onOrderPlaced }) {
   const subtotal = bag.reduce((total, item) => total + (Number(item.price) || 0) * item.quantity, 0);
   return <main className="store-page checkout-page"><Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: 'All rugs', href: '/collections/all-rugs' }, { label: 'Shopping cart', href: '/cart' }, { label: 'Checkout' }]} navigate={navigate} /><div className="store-page-heading"><span className="eyebrow">RUGS · CHECKOUT</span><h1>Make yourself at home.</h1><p>Review your selection and add delivery details.</p></div><div className="checkout-layout"><form className="checkout-form" onSubmit={submit}><h2>Delivery details</h2><label>Full name<input name="name" required minLength="2" maxLength="100" autoComplete="name" value={form.name} onChange={change} /></label><label>Email<input name="email" required type="email" maxLength="254" autoComplete="email" value={form.email} onChange={change} /></label><label>Mobile number<input name="mobile" required minLength="7" maxLength="25" autoComplete="tel" value={form.mobile} onChange={change} /></label><label>Delivery address<textarea name="address" required maxLength="500" rows="3" autoComplete="street-address" value={form.address} onChange={change} /></label><div className="checkout-two-col"><label>City<input name="city" required maxLength="100" autoComplete="address-level2" value={form.city} onChange={change} /></label><label>PIN code<input name="postalCode" required maxLength="20" autoComplete="postal-code" value={form.postalCode} onChange={change} /></label></div><label>State<input name="state" maxLength="100" autoComplete="address-level1" value={form.state} onChange={change} /></label>{error && <p className="checkout-error" role="alert">{error}</p>}{message && <p className="checkout-message" role="status">{message}</p>}<button className="button olive" disabled={!bag.length || busy}>{busy ? 'Opening secure checkout…' : bag.length ? 'Pay securely with Razorpay' : 'Your cart is empty'}</button><small className="checkout-demo-note">You’ll complete payment on Razorpay’s secure checkout page.</small></form><aside className="checkout-summary"><span className="eyebrow">YOUR SELECTION</span><h2>Order summary</h2>{bag.map(item => <div className="checkout-item" key={`${item.id}-${item.size}-${item.fringes || 'without fringes'}`}><span><b>{item.name}</b><small>{item.size}{item.customSize && ` · Custom ${item.customSize.height} × ${item.customSize.width} ft`}{` · ${item.fringes || 'without fringes'} · Qty ${item.quantity}`}</small></span><strong>{money(item.price * item.quantity, item.currency)}</strong></div>)}<div className="checkout-total"><span>Estimated total</span><b>{money(subtotal, bag[0]?.currency || 'USD')}</b></div><small>Shipping details are collected above.</small></aside></div></main>;
 }
+
