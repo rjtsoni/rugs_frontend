@@ -20,7 +20,13 @@ export function translationMiddleware(getKey) {
         for(let i=0;i<catalog.length;i+=50){
           const strings=catalog.slice(i,i+50);
           const result=await fetch('https://translation.googleapis.com/language/translate/v2',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':key},body:JSON.stringify({q:strings,target,source:'en',format:'text'}),signal:AbortSignal.timeout(25000)});
-          if(!result.ok) throw new Error('Translation service unavailable. Check the server API key, API activation, billing and quota.');
+          if(!result.ok) {
+            let providerError;
+            try { providerError = await result.json(); } catch { /* Google may return a non-JSON error. */ }
+            const detail = providerError?.error?.message;
+            const status = providerError?.error?.status || result.status;
+            throw new Error(`Google Translation API error (${status}): ${detail || 'Request rejected. Check API enablement, billing, key restrictions and quota.'}`);
+          }
           const data=await result.json();
           if(data.data?.translations?.length!==strings.length)throw new Error('Incomplete translation response. Please try again.');
           strings.forEach((s,n)=>dictionary[s]=data.data.translations[n].translatedText);
@@ -28,6 +34,11 @@ export function translationMiddleware(getKey) {
         cache.set(target,dictionary);return dictionary;
       })().finally(()=>pending.delete(target)));
       return send(200,{dictionary:await pending.get(target)});
-    }catch(error){return send(502,{error:error.message==='Incomplete translation response. Please try again.'?error.message:'Translation service unavailable. Check server configuration and try again.'});}
+    }catch(error){
+      const message = error.message === 'Incomplete translation response. Please try again.' || error.message.startsWith('Google Translation API error (')
+        ? error.message
+        : 'Translation request failed. Check server network access and try again.';
+      return send(502,{error:message});
+    }
   };
 }
