@@ -180,7 +180,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const serverFile = fileURLToPath(import.meta.url);
-if (process.argv[1] && path.resolve(process.argv[1]) === serverFile) {
+const isDirectEntry = process.argv[1] && path.resolve(process.argv[1]) === serverFile;
+// Hostinger loads the configured entry module through its runner, so argv[1] may not be server.js.
+const isHostingerRuntime = Boolean(process.env.PORT);
+if (isDirectEntry || isHostingerRuntime) {
   const root = path.dirname(serverFile);
   const dist = path.join(root, 'dist');
   const mime = {
