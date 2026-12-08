@@ -82,6 +82,7 @@ function App() {
   }, []);
   const [wishlist, setWishlist] = useState([]);
   const [bag, setBag] = useState([]);
+  const [checkoutItems, setCheckoutItems] = useState(null);
   const [panel, setPanel] = useState(null);
   const [selected, setSelected] = useState(null);
   const [query, setQuery] = useState('');
@@ -272,8 +273,10 @@ function App() {
     setWishlist(favorites);
     if (authIntent?.intent === 'wishlist')
       setPanel('wishlist');
-    if (authIntent?.intent === 'checkout')
+    if (authIntent?.intent === 'checkout') {
+      setCheckoutItems(null);
       navigate('/checkout');
+    }
     setAuthIntent(null);
   };
   const addToBag = (p, chosenSize = size, sizeVariant = null, quantity = 1, showToast = true) => {
@@ -285,13 +288,13 @@ function App() {
       pricedProduct.price = regularPrice;
       pricedProduct.originalPrice = regularPrice;
       pricedProduct.customSize = { ...sizeVariant.customSize, pricePerSquareFoot: 15 };
-      pricedProduct.fringes = sizeVariant.fringes || sizeVariant.customSize.fringes || 'without fringes';
+      pricedProduct.fringes = sizeVariant.fringes || sizeVariant.customSize.fringes || 'with fringes';
     }
     else {
-      pricedProduct.fringes = sizeVariant?.fringes || 'without fringes';
+      pricedProduct.fringes = sizeVariant?.fringes || 'with fringes';
     }
     setBag(b => {
-      const existing = b.find(i => i.id === pricedProduct.id && i.size === chosenSize && (i.fringes || 'without fringes') === pricedProduct.fringes);
+      const existing = b.find(i => i.id === pricedProduct.id && i.size === chosenSize && (i.fringes || 'with fringes') === pricedProduct.fringes);
       return existing ? b.map(i => i === existing ? {
         ...i,
         quantity: Math.min(20, i.quantity + orderedQuantity)
@@ -309,7 +312,25 @@ function App() {
     }
   };
   const buyNow = (p, chosenSize = size, sizeVariant = null, quantity = 1) => {
-    addToBag(p, chosenSize, sizeVariant, quantity, false);
+    const orderedQuantity = Math.min(20, Math.max(1, Math.trunc(Number(quantity) || 1)));
+    const regularPrice = Number(sizeVariant?.price ?? p.price) || 0;
+    const sizeDiscount = Math.min(100, Math.max(0, Number(sizeVariant?.discountPercentage ?? p.discountPercentage) || 0));
+    const orderProduct = {
+      ...p,
+      originalPrice: regularPrice,
+      price: Math.round(regularPrice * (1 - sizeDiscount / 100) * 100) / 100,
+      cartImage: sizeVariant?.images?.[0] || featuredSize(p)?.images?.[0] || p.image || p.images?.[0] || '',
+      size: chosenSize,
+      quantity: orderedQuantity,
+      fringes: sizeVariant?.fringes || 'with fringes'
+    };
+    if (sizeVariant?.customSize) {
+      orderProduct.price = regularPrice;
+      orderProduct.originalPrice = regularPrice;
+      orderProduct.customSize = { ...sizeVariant.customSize, pricePerSquareFoot: 15 };
+      orderProduct.fringes = sizeVariant.fringes || sizeVariant.customSize.fringes || 'with fringes';
+    }
+    setCheckoutItems([orderProduct]);
     navigate('/checkout');
   };
   const logoutCustomer = async () => {
@@ -498,7 +519,7 @@ function App() {
     return <StorefrontSkeleton brand={brand} savedCount={wishlist.length} />;
   return <>
     {storefrontHeader}
-    {t(isCart ? <CartPage bag={bag} navigate={navigate} onQuantityChange={(item, quantity) => setBag(current => current.map(entry => entry.id === item.id && entry.size === item.size && (entry.fringes || 'without fringes') === (item.fringes || 'without fringes') ? { ...entry, quantity } : entry))} onRemove={item => setBag(current => current.filter(entry => !(entry.id === item.id && entry.size === item.size && (entry.fringes || 'without fringes') === (item.fringes || 'without fringes'))))} onCheckout={() => navigate('/checkout')} /> : isCollection ? <CollectionPage category={category} categories={storeCategories} products={collectionResult.products} page={page} limit={limit} keyword={keyword} total={collectionResult.total} totalPages={collectionResult.pages} loading={collectionLoading} error={collectionError} navigate={navigate} wishlist={wishlist} onToggleWish={toggleWish} subcategories={routeSubcategories} onQuickView={p => navigate(productPath(p, `${routeUrl.pathname}${routeUrl.search}`))} /> : isProductReviewsPage ? <ProductReviewsPage product={detailProduct} page={page} navigate={navigate} /> : isProduct ? <ProductPage product={detailProduct} size={size} setSize={setSize} onAdd={addToBag} onBuyNow={buyNow} navigate={navigate} saved={wishlist.includes(detailProduct?.id || detailProduct?._id)} onToggleWish={toggleWish} onEnquiry={() => navigate('/contact?subject=Bulk%20%26%20Custom%20Orders')} products={storeProducts} wishlist={wishlist} categories={storeCategories} sourceCollection={new URLSearchParams(routeUrl.search).get('from') || ''} /> : isContact ? <ContactPage contact={storeSettings.contact || {}} /> : isContentPage ? <ContentPage page={currentContentPage} navigate={navigate} /> : isCheckout ? <CheckoutPage customer={customer} bag={bag} navigate={navigate} onOrderPlaced={() => setBag([])} /> : <main>
+    {t(isCart ? <CartPage bag={bag} navigate={navigate} onQuantityChange={(item, quantity) => setBag(current => current.map(entry => entry.id === item.id && entry.size === item.size && (entry.fringes || 'with fringes') === (item.fringes || 'with fringes') ? { ...entry, quantity } : entry))} onRemove={item => setBag(current => current.filter(entry => !(entry.id === item.id && entry.size === item.size && (entry.fringes || 'with fringes') === (item.fringes || 'with fringes'))))} onCheckout={() => { setCheckoutItems(null); navigate('/checkout'); }} /> : isCollection ? <CollectionPage category={category} categories={storeCategories} products={collectionResult.products} page={page} limit={limit} keyword={keyword} total={collectionResult.total} totalPages={collectionResult.pages} loading={collectionLoading} error={collectionError} navigate={navigate} wishlist={wishlist} onToggleWish={toggleWish} subcategories={routeSubcategories} onQuickView={p => navigate(productPath(p, `${routeUrl.pathname}${routeUrl.search}`))} /> : isProductReviewsPage ? <ProductReviewsPage product={detailProduct} page={page} navigate={navigate} /> : isProduct ? <ProductPage product={detailProduct} size={size} setSize={setSize} onAdd={addToBag} onBuyNow={buyNow} navigate={navigate} saved={wishlist.includes(detailProduct?.id || detailProduct?._id)} onToggleWish={toggleWish} onEnquiry={() => navigate('/contact?subject=Bulk%20%26%20Custom%20Orders')} products={storeProducts} wishlist={wishlist} categories={storeCategories} sourceCollection={new URLSearchParams(routeUrl.search).get('from') || ''} /> : isContact ? <ContactPage contact={storeSettings.contact || {}} /> : isContentPage ? <ContentPage page={currentContentPage} navigate={navigate} /> : isCheckout ? <CheckoutPage customer={customer} bag={checkoutItems ?? bag} navigate={navigate} onOrderPlaced={() => { if (checkoutItems) setCheckoutItems(null); else setBag([]); }} /> : <main>
       <section className="hero" style={activeHeroImage ? { backgroundImage: `url(${activeHeroImage})` } : undefined}><div className="hero-shade" />{activeHeroImage ? <div className="hero-visual"><img src={activeHeroImage} alt={homeContent.heroImageAlt || ''} fetchPriority="high" />{(activeHeroLabel?.trim() || activeHeroCaption?.trim()) && <button type="button" className="hero-visual-label" onClick={() => navigate(collectionPath(heroCollectionCategory, storeCategories))}><span>{activeHeroLabel?.trim() && <>{t(activeHeroLabel)} </>}{activeHeroCaption?.trim() && <b>{t(activeHeroCaption)}</b>}</span><ArrowUpRight size={22} /></button>}</div> : <div className="home-skeleton-block hero-visual-skeleton" />}<div className="hero-orbit"><span>{t('THE ART OF')}</span><b>{t('slow')}</b><small>{t('BEAUTIFUL LIVING')}</small></div><div className="hero-content"><span className="eyebrow light">{heroCopy('subtitle', 'heroSubtitle')?.trim() ? t(heroCopy('subtitle', 'heroSubtitle')) : t('ROOTED IN CRAFT. MADE FOR HOME.')}</span><h1>{activeHeroTitle?.trim() ? t(activeHeroTitle) : <>A little texture.<br />A lot of <em>home.</em></>}</h1><div className="hero-rich-description">{heroCopy('description', 'heroDescription')?.trim() ? <RichContent className="hero-description rich-content-block" value={t(heroCopy('description', 'heroDescription'))} /> : <p className="hero-description">Beautiful rugs. Honest materials. A softer place to land.</p>}{heroCopy('secondLine', 'heroSecondLine')?.trim() && <RichContent className="hero-second-line rich-content-block" value={t(heroCopy('secondLine', 'heroSecondLine'))} />}</div>{heroCopy('button', 'heroButton')?.trim() ? <button className="button cream" onClick={() => navigate(collectionPath(heroCollectionCategory, storeCategories))}>{t(heroCopy('button', 'heroButton'))}<ArrowUpRight size={19} /></button> : <button className="button cream" onClick={() => navigate(collectionPath(heroCollectionCategory, storeCategories))}>Explore the collection <ArrowUpRight size={19} /></button>}{activeHeroFootnote?.trim() && <div className="hero-note">{t(activeHeroFootnote)}</div>}</div><div className="hero-bottom" role="group" aria-label="Banner slides">{heroSlides.map((_, index) => <button key={index} type="button" className={`hero-dot${index === slide % heroSlides.length ? ' is-active' : ''}`} aria-label={`Show banner ${index + 1}`} aria-current={index === slide % heroSlides.length ? 'true' : undefined} onClick={() => setSlide(index)} />)}</div></section>
       <section className="benefits"><HomeBenefitItem Icon={Hand} title={homeContent.benefit1Title} body={homeContent.benefit1Body} /><HomeBenefitItem Icon={Leaf} title={homeContent.benefit2Title} body={homeContent.benefit2Body} /><HomeBenefitItem Icon={Truck} title={homeContent.benefit3Title} body={homeContent.benefit3Body} /><HomeBenefitItem Icon={() => <span className="woven-icon">{t("✳")}</span>} title={homeContent.benefit4Title} body={homeContent.benefit4Body} /></section>
       {ribbonConfigured ? <DesignRibbon content={homeContent} /> : <HomeRibbonSkeleton />}

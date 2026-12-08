@@ -30,8 +30,8 @@ export default function ProductCard({
     <div className="premium-product-info">
       <div className="premium-product-kicker"><span>{t(p.category || p.type || 'Handcrafted rug')}</span><div className="swatches">{t((p.palette || []).slice(0, 4).map((color, index) => <span key={`${color}-${index}`} style={{ background: color }} />))}</div></div>
       <div className="product-details"><button onClick={() => onQuickView(p)} title={p.name}>{t(p.name)}</button><span className="product-prices">{discount > 0 && <del>{t(money(priceProduct.price, p.currency))}</del>}<b>{t(money(salePrice, p.currency))}</b></span>{discount > 0 && <span className="product-card-discount">{discount}% OFF</span>}</div>
-      {p.tag && <span className="premium-product-tag-below-price">{t(p.tag)}</span>}
-      {size?.label && <span className="premium-product-size-label">{t(size.label)}</span>}
+      {/* {p.tag && <span className="premium-product-tag-below-price">{t(p.tag)}</span>} */}
+      {/* {size?.label && <span className="premium-product-size-label">{t(size.label)}</span>} */}
       {/* {size?.label && <p className="premium-product-size">Price shown for {t(size.label)}</p>} */}
     </div>
   </article>;
