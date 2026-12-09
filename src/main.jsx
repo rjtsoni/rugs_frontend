@@ -17,7 +17,7 @@ import Rug from './components/Rug';
 import RichContent from './components/RichContent';
 import ProductCard from './components/ProductCard';
 import CollectionTabs from './components/CollectionTabs';
-import { discountedPrice, discountPercent, featuredSize } from './pricing';
+import { discountedPrice, discountPercent, lowestPriceSize } from './pricing';
 import { CollectionPage, ProductPage, ProductReviewsPage, ContentPage, ContactPage, CartPage, CheckoutPage, CopyLink, productPath } from './components/StorePages';
 import CustomerAuthModal from './components/CustomerAuthModal';
 import CustomerProfileForm from './components/CustomerProfileForm';
@@ -100,7 +100,7 @@ function App() {
   const [size, setSize] = useState('5 × 8 ft');
   useEffect(() => {
     if (selected)
-      setSize(featuredSize(selected)?.label || '');
+      setSize(lowestPriceSize(selected)?.label || '');
   }, [selected]);
   const [subscribed, setSubscribed] = useState(false);
   const [email, setEmail] = useState('');
@@ -283,7 +283,7 @@ function App() {
     const orderedQuantity = Math.min(20, Math.max(1, Math.trunc(Number(quantity) || 1)));
     const regularPrice = Number(sizeVariant?.price ?? p.price) || 0;
     const sizeDiscount = Math.min(100, Math.max(0, Number(sizeVariant?.discountPercentage ?? p.discountPercentage) || 0));
-    const pricedProduct = { ...p, originalPrice: regularPrice, price: Math.round(regularPrice * (1 - sizeDiscount / 100) * 100) / 100, cartImage: featuredSize(p)?.images?.[0] || p.image || p.images?.[0] || '' };
+    const pricedProduct = { ...p, originalPrice: regularPrice, price: Math.round(regularPrice * (1 - sizeDiscount / 100) * 100) / 100, cartImage: lowestPriceSize(p)?.images?.[0] || p.image || p.images?.[0] || '' };
     if (sizeVariant?.customSize) {
       pricedProduct.price = regularPrice;
       pricedProduct.originalPrice = regularPrice;
@@ -319,7 +319,7 @@ function App() {
       ...p,
       originalPrice: regularPrice,
       price: Math.round(regularPrice * (1 - sizeDiscount / 100) * 100) / 100,
-      cartImage: sizeVariant?.images?.[0] || featuredSize(p)?.images?.[0] || p.image || p.images?.[0] || '',
+      cartImage: sizeVariant?.images?.[0] || lowestPriceSize(p)?.images?.[0] || p.image || p.images?.[0] || '',
       size: chosenSize,
       quantity: orderedQuantity,
       fringes: sizeVariant?.fringes || 'with fringes'
@@ -503,7 +503,7 @@ function App() {
     if (verification) setMeta('meta[name="google-site-verification"]', verification);
   }, [brand, category, currentContentPage, detailProduct, homeContent.heroDescription, homeContent.heroTitle, homeContent.seoDescription, isCart, isCheckout, isCollection, isContact, isContentPage, isProduct, isProductReviewsPage, routeCategory, routeUrl.pathname, storeCategories, storeSettings.seo]);
   const count = bag.reduce((n, p) => n + p.quantity, 0);
-  const selectedVariant = selected?.sizes?.find(item => item.label === size) || featuredSize(selected);
+  const selectedVariant = selected?.sizes?.find(item => item.label === size) || lowestPriceSize(selected);
   const selectedPriceProduct = selected ? { ...selected, price: selectedVariant?.price ?? selected.price, discountPercentage: selectedVariant?.discountPercentage ?? selected.discountPercentage } : null;
   const storefrontHeader = <Header onHome={() => navigate('/')} onContact={() => navigate('/contact')} onCollection={collection} onPanel={view => {
     if (view === 'wishlist' && !customer)
@@ -579,7 +579,7 @@ function App() {
           {image ? <img className="mini-product-image" src={image} alt={p.name} /> : <Rug design={p.design} />}<span><b>{t(p.name)}</b><small>{t(p.type || p.details?.material || p.category)}</small>{t(money(discountedPrice(p), p.currency))}{discountPercent(p) > 0 && <small className="mini-discount">{discountPercent(p)}% OFF</small>}</span><ArrowUpRight size={18} /></button>;
       })}{!searchLoading && !searchError && !searchResults.length && <p className="search-status">{t(query.trim() ? "No rugs found. Try another name, material or style." : "No products are available yet.")}</p>}</>)}
       {t(panel === 'wishlist' && customer && (wishlist.length ? storeProducts.filter(p => wishlist.includes(p.id)).map(p => {
-        const size = featuredSize(p);
+        const size = lowestPriceSize(p);
         const image = size?.images?.[0] || p.image || p.images?.[0];
         return <div className="mini-product" key={p.id}>{image ? <img className="mini-product-image" src={image} alt={p.name} /> : <Rug design={p.design} />}<button onClick={() => {
           setPanel(null);

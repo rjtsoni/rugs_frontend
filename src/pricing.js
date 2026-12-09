@@ -15,3 +15,7 @@ export function discountedSizePrice(size, product = {}) {
 export function featuredSize(product) {
   return [...(product?.sizes || [])].sort((a, b) => discountedSizePrice(b, product) - discountedSizePrice(a, product))[0] || null;
 }
+
+export function lowestPriceSize(product) {
+  return [...(product?.sizes || [])].sort((a, b) => discountedSizePrice(a, product) - discountedSizePrice(b, product))[0] || null;
+}
