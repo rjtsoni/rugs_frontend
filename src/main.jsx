@@ -21,6 +21,7 @@ import { discountedPrice, discountPercent, lowestPriceSize } from './pricing';
 import { CollectionPage, ProductPage, ProductReviewsPage, ContentPage, ContactPage, CartPage, CheckoutPage, CopyLink, productPath } from './components/StorePages';
 import CustomerAuthModal from './components/CustomerAuthModal';
 import CustomerProfileForm from './components/CustomerProfileForm';
+import AppErrorBoundary from './components/AppErrorBoundary';
 import { customerApi, getStorefront, getStorefrontProduct, getStorefrontProducts, subscribeNewsletter } from './services/api';
 import { collectionPath, slugifyRouteSegment } from './routing';
 import './presentation.css';
@@ -28,6 +29,7 @@ import './mobile.css';
 import './typography.css';
 import './home-premium.css';
 const money = (n, currency = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || 'USD', maximumFractionDigits: 2 }).format(Number(n || 0));
+const safeDecode = value => { try { return decodeURIComponent(value); } catch { return value; } };
 const hasConfiguredValue = value => {
   if (typeof value === 'string')
     return value.trim().length > 0;
@@ -115,6 +117,8 @@ function App() {
   const [authIntent, setAuthIntent] = useState(null);
   const [storeProducts, setStoreProducts] = useState([]);
   const [loadedDetailProduct, setLoadedDetailProduct] = useState(null);
+  const [productDetailLoading, setProductDetailLoading] = useState(false);
+  const [productDetailError, setProductDetailError] = useState(false);
   const [storeOffers, setStoreOffers] = useState([]);
   const [storeCategories, setStoreCategories] = useState([]);
   const [storeSettings, setStoreSettings] = useState({});
@@ -355,8 +359,8 @@ function App() {
   const isProductReviewsPage = /^\/products\/[^/]+\/reviews\/?$/.test(routeUrl.pathname);
   const isContact = routeUrl.pathname === '/contact';
   const isContentPage = routeUrl.pathname.startsWith('/pages/');
-  const currentContentPage = storePages.find(page => page.key === decodeURIComponent(routeUrl.pathname.split('/')[2] || ''));
-  const categorySegment = isCollection ? decodeURIComponent(routeUrl.pathname.split('/')[2] || 'all-rugs') : 'all-rugs';
+  const currentContentPage = storePages.find(page => page.key === safeDecode(routeUrl.pathname.split('/')[2] || ''));
+  const categorySegment = isCollection ? safeDecode(routeUrl.pathname.split('/')[2] || 'all-rugs') : 'all-rugs';
   const routeCategory = isCollection ? storeCategories.find(item => item.slug?.toLowerCase() === categorySegment.toLowerCase() || slugifyRouteSegment(item.name) === categorySegment.toLowerCase() || item.name?.toLowerCase() === categorySegment.toLowerCase()) : null;
   const category = routeCategory?.name || categorySegment.replace(/-/g, ' ');
   const productFilterCategory = category.toLowerCase().replace(/[^a-z0-9]/g, '') === 'rugsrunner' ? 'All rugs' : category;
@@ -421,19 +425,24 @@ function App() {
       });
     return () => controller.abort();
   }, [isCollection, page, limit, keyword, productFilterCategory]);
-  const productSegment = decodeURIComponent(routeUrl.pathname.split('/')[2] || '');
+  const productSegment = safeDecode(routeUrl.pathname.split('/')[2] || '');
   const matchingListProduct = storeProducts.find(p => String(p.id) === productSegment.split('-')[0] || p.slug === productSegment.replace(/^\d+-/, ''));
   const detailProduct = loadedDetailProduct || matchingListProduct;
   useEffect(() => {
     if (!isProduct) {
       setLoadedDetailProduct(null);
+      setProductDetailLoading(false);
+      setProductDetailError(false);
       return undefined;
     }
     const controller = new AbortController();
     setLoadedDetailProduct(null);
+    setProductDetailError(false);
+    setProductDetailLoading(true);
     getStorefrontProduct(productSegment, { signal: controller.signal })
       .then(result => setLoadedDetailProduct(result.product ? { ...result.product, id: result.product._id || result.product.id } : null))
-      .catch(() => { if (!controller.signal.aborted) setLoadedDetailProduct(null); });
+      .catch(() => { if (!controller.signal.aborted) { setLoadedDetailProduct(null); setProductDetailError(true); } })
+      .finally(() => { if (!controller.signal.aborted) setProductDetailLoading(false); });
     return () => controller.abort();
   }, [isProduct, productSegment]);
   useEffect(() => {
@@ -522,7 +531,7 @@ function App() {
     return <StorefrontSkeleton brand={brand} savedCount={wishlist.length} />;
   return <>
     {storefrontHeader}
-    {t(isCart ? <CartPage bag={bag} navigate={navigate} onQuantityChange={(item, quantity) => setBag(current => current.map(entry => entry.id === item.id && entry.size === item.size && (entry.fringes || 'with fringes') === (item.fringes || 'with fringes') ? { ...entry, quantity } : entry))} onRemove={item => setBag(current => current.filter(entry => !(entry.id === item.id && entry.size === item.size && (entry.fringes || 'with fringes') === (item.fringes || 'with fringes'))))} onCheckout={() => { setCheckoutItems(null); navigate('/checkout'); }} /> : isCollection ? <CollectionPage category={category} categories={storeCategories} products={collectionResult.products} page={page} limit={limit} keyword={keyword} total={collectionResult.total} totalPages={collectionResult.pages} loading={collectionLoading} error={collectionError} navigate={navigate} wishlist={wishlist} onToggleWish={toggleWish} subcategories={routeSubcategories} onQuickView={p => navigate(productPath(p, `${routeUrl.pathname}${routeUrl.search}`))} /> : isProductReviewsPage ? <ProductReviewsPage product={detailProduct} page={page} navigate={navigate} /> : isProduct ? <ProductPage product={detailProduct} size={size} setSize={setSize} onAdd={addToBag} onBuyNow={buyNow} navigate={navigate} saved={wishlist.includes(detailProduct?.id || detailProduct?._id)} onToggleWish={toggleWish} onEnquiry={() => navigate('/contact?subject=Bulk%20%26%20Custom%20Orders')} products={storeProducts} wishlist={wishlist} categories={storeCategories} sourceCollection={new URLSearchParams(routeUrl.search).get('from') || ''} /> : isContact ? <ContactPage contact={storeSettings.contact || {}} /> : isContentPage ? <ContentPage page={currentContentPage} navigate={navigate} /> : isCheckout ? <CheckoutPage customer={customer} bag={checkoutItems ?? bag} navigate={navigate} onOrderPlaced={() => { if (checkoutItems) setCheckoutItems(null); else setBag([]); }} /> : <main>
+    {t(isCart ? <CartPage bag={bag} navigate={navigate} onQuantityChange={(item, quantity) => setBag(current => current.map(entry => entry.id === item.id && entry.size === item.size && (entry.fringes || 'with fringes') === (item.fringes || 'with fringes') ? { ...entry, quantity } : entry))} onRemove={item => setBag(current => current.filter(entry => !(entry.id === item.id && entry.size === item.size && (entry.fringes || 'with fringes') === (item.fringes || 'with fringes'))))} onCheckout={() => { setCheckoutItems(null); navigate('/checkout'); }} /> : isCollection ? <CollectionPage category={category} categories={storeCategories} products={collectionResult.products} page={page} limit={limit} keyword={keyword} total={collectionResult.total} totalPages={collectionResult.pages} loading={collectionLoading} error={collectionError} navigate={navigate} wishlist={wishlist} onToggleWish={toggleWish} subcategories={routeSubcategories} onQuickView={p => navigate(productPath(p, `${routeUrl.pathname}${routeUrl.search}`))} /> : isProductReviewsPage ? detailProduct ? <ProductReviewsPage product={detailProduct} page={page} navigate={navigate} /> : <main className="store-page product-loading" role="status">{productDetailLoading || !productDetailError ? 'Loading product…' : 'This product could not be loaded.'}</main> : isProduct ? detailProduct ? <ProductPage product={detailProduct} size={size} setSize={setSize} onAdd={addToBag} onBuyNow={buyNow} navigate={navigate} saved={wishlist.includes(detailProduct.id || detailProduct._id)} onToggleWish={toggleWish} onEnquiry={() => navigate('/contact?subject=Bulk%20%26%20Custom%20Orders')} products={storeProducts} wishlist={wishlist} categories={storeCategories} sourceCollection={new URLSearchParams(routeUrl.search).get('from') || ''} /> : <main className="store-page product-loading" role="status">{productDetailLoading || !productDetailError ? 'Loading product…' : 'This product could not be loaded.'}</main> : isContact ? <ContactPage contact={storeSettings.contact || {}} /> : isContentPage ? <ContentPage page={currentContentPage} navigate={navigate} /> : isCheckout ? <CheckoutPage customer={customer} bag={checkoutItems ?? bag} navigate={navigate} onOrderPlaced={() => { if (checkoutItems) setCheckoutItems(null); else setBag([]); }} /> : <main>
       <section className="hero" style={activeHeroImage ? { backgroundImage: `url(${activeHeroImage})` } : undefined}><div className="hero-shade" />{activeHeroImage ? <div className="hero-visual"><img src={activeHeroImage} alt={homeContent.heroImageAlt || ''} fetchPriority="high" />{(activeHeroLabel?.trim() || activeHeroCaption?.trim()) && <button type="button" className="hero-visual-label" onClick={() => navigate(collectionPath(heroCollectionCategory, storeCategories))}><span>{activeHeroLabel?.trim() && <>{t(activeHeroLabel)} </>}{activeHeroCaption?.trim() && <b>{t(activeHeroCaption)}</b>}</span><ArrowUpRight size={22} /></button>}</div> : <div className="home-skeleton-block hero-visual-skeleton" />}<div className="hero-orbit"><span>{t('THE ART OF')}</span><b>{t('slow')}</b><small>{t('BEAUTIFUL LIVING')}</small></div><div className="hero-content"><span className="eyebrow light">{heroCopy('subtitle', 'heroSubtitle')?.trim() ? t(heroCopy('subtitle', 'heroSubtitle')) : t('ROOTED IN CRAFT. MADE FOR HOME.')}</span><h1>{activeHeroTitle?.trim() ? t(activeHeroTitle) : <>A little texture.<br />A lot of <em>home.</em></>}</h1><div className="hero-rich-description">{heroCopy('description', 'heroDescription')?.trim() ? <RichContent className="hero-description rich-content-block" value={t(heroCopy('description', 'heroDescription'))} /> : <p className="hero-description">Beautiful rugs. Honest materials. A softer place to land.</p>}{heroCopy('secondLine', 'heroSecondLine')?.trim() && <RichContent className="hero-second-line rich-content-block" value={t(heroCopy('secondLine', 'heroSecondLine'))} />}</div>{heroCopy('button', 'heroButton')?.trim() ? <button className="button cream" onClick={() => navigate(collectionPath(heroCollectionCategory, storeCategories))}>{t(heroCopy('button', 'heroButton'))}<ArrowUpRight size={19} /></button> : <button className="button cream" onClick={() => navigate(collectionPath(heroCollectionCategory, storeCategories))}>Explore the collection <ArrowUpRight size={19} /></button>}{activeHeroFootnote?.trim() && <div className="hero-note">{t(activeHeroFootnote)}</div>}</div><div className="hero-bottom" role="group" aria-label="Banner slides">{heroSlides.map((_, index) => <button key={index} type="button" className={`hero-dot${index === slide % heroSlides.length ? ' is-active' : ''}`} aria-label={`Show banner ${index + 1}`} aria-current={index === slide % heroSlides.length ? 'true' : undefined} onClick={() => setSlide(index)} />)}</div></section>
       <section className="benefits"><HomeBenefitItem Icon={Hand} title={homeContent.benefit1Title} body={homeContent.benefit1Body} /><HomeBenefitItem Icon={Leaf} title={homeContent.benefit2Title} body={homeContent.benefit2Body} /><HomeBenefitItem Icon={Truck} title={homeContent.benefit3Title} body={homeContent.benefit3Body} /><HomeBenefitItem Icon={() => <span className="woven-icon">{t("✳")}</span>} title={homeContent.benefit4Title} body={homeContent.benefit4Body} /></section>
       {ribbonConfigured ? <DesignRibbon content={homeContent} /> : <HomeRibbonSkeleton />}
@@ -606,6 +615,7 @@ function App() {
     {cartToast && <div className="cart-toast" role="status"><span>✓</span><div><b>Added to your cart</b><small>{cartToast.replace(/ added to your cart$/, '')}</small></div><button onClick={() => { setCartToast(''); navigate('/cart'); }}>View cart</button><button aria-label="Dismiss" onClick={() => setCartToast('')}>×</button></div>}
   </>;
 }
-createRoot(document.getElementById('root')).render(<App />);
+const rootElement = document.getElementById('root');
+if (rootElement) createRoot(rootElement).render(<AppErrorBoundary><App /></AppErrorBoundary>);
 
 
