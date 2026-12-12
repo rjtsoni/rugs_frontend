@@ -1,4 +1,4 @@
-# Aara — Rugs & Living
+# Tanu — Rugs & Living
 
 A premium, responsive static React storefront inspired by the rug shopping references. Built with React, Vite and Lucide icons.
 
