@@ -14,8 +14,20 @@ async function getCachedJson(key, url, ttl = 12000, signal) {
   return data;
 }
 
+function resolveStorefrontMedia(value) {
+  if (typeof value === 'string') {
+    return value.startsWith('/api/storefront/media/') ? `${storefrontBase}${value}` : value;
+  }
+  if (Array.isArray(value)) return value.map(resolveStorefrontMedia);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveStorefrontMedia(item)]));
+  }
+  return value;
+}
+
 export async function getStorefront() {
-  return getCachedJson('storefront', `${storefrontBase}/api/storefront`, 15000);
+  const data = await getCachedJson('storefront', `${storefrontBase}/api/storefront`, 15000, AbortSignal.timeout(12000));
+  return resolveStorefrontMedia(data);
 }
 
 export async function getStorefrontProducts({ page = 1, limit = 9, keyword = '', category = 'All rugs', signal } = {}) {

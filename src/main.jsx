@@ -141,7 +141,10 @@ function App() {
         heroSlidesFromApi.some(slide => typeof slide === 'string' ? slide : slide?.image) ||
         legacyHeroImagesFromApi.some(slide => typeof slide === 'string' ? slide : slide?.image));
       setStorefrontHasData(hasConfiguredHero && hasConfiguredValue(apiHomepage));
-    }).catch(() => setStoreCategories([])).finally(() => setStorefrontReady(true));
+    }).catch(() => {
+      setStoreCategories([]);
+      setStorefrontHasData(true);
+    }).finally(() => setStorefrontReady(true));
   }, []);
   useEffect(() => {
     customerApi('/api/customer/me').then(async (response) => {
