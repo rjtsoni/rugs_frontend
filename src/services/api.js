@@ -19,7 +19,8 @@ async function getCachedJson(key, url, ttl = 12000, signal) {
 
 function resolveStorefrontMedia(value) {
   if (typeof value === 'string') {
-    return value.startsWith('/api/storefront/media/') ? `${storefrontBase}${value}` : value;
+    const brandedValue = value.replace(/\bAara Rugs\b/gi, 'Tanu Rugs');
+    return brandedValue.startsWith('/api/storefront/media/') ? `${storefrontBase}${brandedValue}` : brandedValue;
   }
   if (Array.isArray(value)) return value.map(resolveStorefrontMedia);
   if (value && typeof value === 'object') {

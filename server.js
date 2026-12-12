@@ -14,7 +14,8 @@ const plainDescription = value => String(value || '')
   .replace(/&quot;/gi, '"')
   .replace(/&#39;|&apos;/gi, "'")
   .replace(/\s+/g, ' ')
-  .trim();
+  .trim()
+  .replace(/\bAara Rugs\b/gi, 'Tanu Rugs');
 
 const slugifyRouteSegment = value => String(value || '')
   .normalize('NFKD')
@@ -41,7 +42,8 @@ function getCleanRoute(pathname) {
 
 function getPageMetadata(pathname, storefront = null) {
   const parts = pathname.split('/').filter(Boolean).map(part => decodeURIComponent(part));
-  const actualBrand = storefront?.settings?.brand?.companyName || storefront?.settings?.brand?.logoText || brand;
+  const actualBrand = String(storefront?.settings?.brand?.companyName || storefront?.settings?.brand?.logoText || brand)
+    .replace(/\bAara Rugs\b/gi, 'Tanu Rugs');
   if (!parts.length) {
     const homepage = storefront?.settings?.homepage || {};
     return {
