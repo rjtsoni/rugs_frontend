@@ -10,6 +10,20 @@ import { collectionPath, slugifyRouteSegment } from '../routing';
 import { customerApi, submitContactMessage, getProductReviews, submitProductReview, warmStorefrontApi } from '../services/api';
 import './StorePages.css';
 const money = (value, currency = 'USD') => new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || 'USD', maximumFractionDigits: 2 }).format(Number(value || 0));
+const sizeLabelCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+function compareSizeLabels(first, second) {
+  const firstLabel = String(first?.label || '');
+  const secondLabel = String(second?.label || '');
+  const firstDimensions = firstLabel.match(/\d+(?:\.\d+)?/g)?.map(Number) || [];
+  const secondDimensions = secondLabel.match(/\d+(?:\.\d+)?/g)?.map(Number) || [];
+  if (firstDimensions.length && secondDimensions.length) {
+    for (let index = 0; index < Math.min(firstDimensions.length, secondDimensions.length); index += 1) {
+      if (firstDimensions[index] !== secondDimensions[index]) return firstDimensions[index] - secondDimensions[index];
+    }
+    if (firstDimensions.length !== secondDimensions.length) return firstDimensions.length - secondDimensions.length;
+  }
+  return sizeLabelCollator.compare(firstLabel, secondLabel);
+}
 function loadRazorpayCheckout() {
   if (window.Razorpay) return Promise.resolve(true);
   return new Promise(resolve => {
@@ -111,7 +125,7 @@ export function CollectionPage({ category, categories = [], products = [], page 
 }) {
   const productCurrency = product?.currency || 'USD';
   const money = value => new Intl.NumberFormat('en-US', { style: 'currency', currency: productCurrency, maximumFractionDigits: 2 }).format(Number(value || 0));
-  const sizes = Array.isArray(product?.sizes) ? product.sizes : [];
+  const sizes = Array.isArray(product?.sizes) ? [...product.sizes].sort(compareSizeLabels) : [];
   const [activeSize, setActiveSize] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [customSizeEnabled, setCustomSizeEnabled] = useState(false);

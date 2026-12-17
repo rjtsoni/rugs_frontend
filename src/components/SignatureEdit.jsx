@@ -7,7 +7,8 @@ import { discountedPrice, discountPercent, featuredSize } from '../pricing';
 export function DesignRibbon({ content = {} }) {
   const phrases = [content.ribbon1, content.ribbon2, content.ribbon3, content.ribbon4];
   if (!phrases.some(phrase => typeof phrase === 'string' && phrase.trim())) return null;
-  return <div className="design-ribbon" aria-label={t(phrases.filter(Boolean).join(' '))}>{phrases.map((phrase, i) => <React.Fragment key={i}><span className={i === 3 ? 'ribbon-last' : ''}>{phrase?.trim() ? t(phrase) : <i className="home-skeleton-block ribbon-phrase-skeleton" />}</span>{i < 3 && <b>{t('✳')}</b>}</React.Fragment>)}</div>;
+  const copy = hidden => <div className="design-ribbon-copy" aria-hidden={hidden || undefined}>{phrases.map((phrase, i) => <React.Fragment key={i}><span className={i === 3 ? 'ribbon-last' : ''}>{phrase?.trim() ? t(phrase) : <i className="home-skeleton-block ribbon-phrase-skeleton" />}</span>{i < 3 && <b aria-hidden="true">{t('✳')}</b>}</React.Fragment>)}</div>;
+  return <div className="design-ribbon" aria-label={t(phrases.filter(Boolean).join(' '))}><div className="design-ribbon-track">{copy(false)}{copy(true)}</div></div>;
 }
 export default function SignatureEdit({
   products,

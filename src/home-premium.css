@@ -2114,3 +2114,48 @@ body:has(.product-detail-page) footer .footer-main {
     margin: 8px 0 10px;
   }
 }
+
+/* Keep the home page brand ribbon readable at laptop widths while it loops. */
+main:has(> .hero) .design-ribbon {
+  display: block;
+  padding: 16px 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+main:has(> .hero) .design-ribbon-track {
+  display: flex;
+  width: max-content;
+  animation: home-design-ribbon-scroll 34s linear infinite;
+}
+main:has(> .hero) .design-ribbon-copy {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-around;
+  gap: clamp(14px, 2.2vw, 38px);
+  padding: 0 clamp(18px, 3vw, 52px) 0 0;
+}
+main:has(> .hero) .design-ribbon-copy > span {
+  flex: 0 0 auto;
+  font-size: clamp(17px, 2vw, 31px);
+  letter-spacing: -.03em;
+  white-space: nowrap;
+}
+main:has(> .hero) .design-ribbon-copy > b {
+  flex: 0 0 auto;
+  font-size: clamp(15px, 1.7vw, 26px);
+}
+main:has(> .hero) .design-ribbon:hover .design-ribbon-track,
+main:has(> .hero) .design-ribbon:focus-within .design-ribbon-track {
+  animation-play-state: paused;
+}
+@keyframes home-design-ribbon-scroll {
+  to { transform: translateX(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  main:has(> .hero) .design-ribbon { padding: 14px clamp(16px, 4vw, 52px); white-space: normal; }
+  main:has(> .hero) .design-ribbon-track { display: block; width: 100%; animation: none; }
+  main:has(> .hero) .design-ribbon-copy[aria-hidden="true"] { display: none; }
+  main:has(> .hero) .design-ribbon-copy { flex-wrap: wrap; justify-content: center; padding: 0; gap: 8px 14px; }
+  main:has(> .hero) .design-ribbon-copy > span { font-size: clamp(16px, 2vw, 24px); white-space: normal; text-align: center; }
+}
